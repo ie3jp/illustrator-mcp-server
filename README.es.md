@@ -545,7 +545,7 @@ Una obra de paisaje geométrico abstracto — creada íntegramente por Claude, s
 
 | Limitación | Detalles |
 |---|---|
-| Soporte para Windows | Windows utiliza automatización COM vía PowerShell (aún no probado en hardware real) |
+| Soporte para Windows | Windows utiliza automatización COM vía PowerShell — probado por un colaborador en Illustrator 2026 (30.7.0); las pruebas periódicas en hardware real solo se ejecutan en macOS |
 | Efectos en vivo | Los parámetros de sombra paralela y otros efectos pueden detectarse pero no leerse |
 | Perfiles de color | Solo asignación de perfil de color — la conversión completa no está disponible |
 | Ajustes de sangrado | No se pueden leer los ajustes de sangrado (limitación de la API de Illustrator) |

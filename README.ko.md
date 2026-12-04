@@ -545,7 +545,7 @@ Color Bars
 
 | 제약사항 | 상세 |
 |---|---|
-| Windows 지원 | Windows는 PowerShell COM 자동화를 사용 (실제 하드웨어에서 아직 테스트되지 않음) |
+| Windows 지원 | Windows는 PowerShell COM 자동화를 사용 — 기여자가 Illustrator 2026 (30.7.0) 실기에서 동작 확인. 정기적인 실기 테스트는 macOS에서만 실행 |
 | 라이브 이펙트 | 드롭 섀도우 등 이펙트 파라미터는 감지 가능하지만 읽을 수는 없음 |
 | 컬러 프로파일 | 컬러 프로파일 지정만 가능 — 완전한 변환은 미지원 |
 | 도련(Bleed) 설정 | 도련 설정은 읽을 수 없음 (Illustrator API 제한) |
