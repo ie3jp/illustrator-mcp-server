@@ -545,7 +545,7 @@ Eine abstrakte, geometrische Landschaftsgrafik — vollständig von Claude erste
 
 | Einschränkung | Details |
 |---|---|
-| Windows-Unterstützung | Windows nutzt PowerShell-COM-Automatisierung (noch nicht auf echter Hardware getestet) |
+| Windows-Unterstützung | Windows nutzt PowerShell-COM-Automatisierung — von einem Mitwirkenden auf Illustrator 2026 (30.7.0) per Smoke-Test geprüft; die regelmäßigen Tests auf echter Hardware laufen nur unter macOS |
 | Live-Effekte | Parameter von Schlagschatten und anderen Effekten können erkannt, aber nicht ausgelesen werden |
 | Farbprofile | Nur Zuweisung von Farbprofilen — eine vollständige Konvertierung ist nicht verfügbar |
 | Beschnittseinstellungen | Beschnittseinstellungen können nicht ausgelesen werden (Einschränkung der Illustrator-API) |
