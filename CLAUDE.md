@@ -76,12 +76,24 @@
 - `-2741` は `set_illustrator_version` で未インストールの版を指定したときにも出る
 - エラー番号は末尾の `(-1712)` の形で判定する。stderr には必ず一時スクリプトのパスが入り、
   UUID の 4 桁グループが "1712" になりうるため、部分一致では誤分類する
-- **背面の Illustrator はテキスト API で 240 秒待たされる。** `textFrames.pointText` と
-  `contents` 代入がそれぞれ 240 秒（実測: 背面 480014 / 480040 / 480009 ms、前面 0〜2 ms。
-  2025 / 29.5.0 と 2026 / 30.3.0 の両方で再現）。待機中は CPU 1.5% で計算していない。
-  `characterAttributes` の読み書き・`createOutline`・矩形・読み取りは背面でも瞬時
-- したがって `activate: true` を指定するのは次の 2 種類だけ:
-  `executeMenuCommand` を使うツール（前面でないと失敗する）と、テキストを書くツール（速度のため）
+- **警告ダイアログが有効（既定の `DISPLAYALERTS`）だと、背面の Illustrator は一部の API で止まる。**
+  `save` / `saveAs` / `close` / `textFrames.pointText` で実測した（2026 / 30.8.1、2026-12、issue #66）。
+  saveAs と close は、停止中のスタックで macOS の `aeInteractWithUser`（アプリが前面に来るまで
+  待つ API）に入っていることを確認した。残りは同じ対策で直ったことからの推定。以前「原因不明」としていた、背面のテキスト作成が
+  1 API あたり 240 秒待たされる現象も、`DONTDISPLAYALERTS` で約 0.3 秒になったので同じ原因と見ている
+- 止まっている間は後続の Apple Event も待たされ、AppleScript の `activate` も届かない。
+  解除するにはユーザーが前面にするか、`open -a` で OS 側から前面化する
+- そのため `buildJsx`（jsx-runner.ts）が全ツールを `DONTDISPLAYALERTS` で実行し、終わったら元に戻す。
+  止まるツールだけに絞らないのは、どの API が止まるか確定できず、適用漏れを作るため。
+  起動時に一度だけ切る方式にしないのは、ユーザーの手作業中の警告まで消えるため。
+  ツールごとに設定しなくてよい。e2e の fixture やプローブなど `buildJsx` を通らない JSX には効かない
+- `saveAs` に `IllustratorSaveOptions` を渡しても停止は防げない（単独で試して確認）
+- `activate: true` を指定するのは次の 2 種類だけ:
+  `executeMenuCommand` を使うツール（前面でないと失敗する）と、テキストを書くツール
+  （上の対策で不要になった可能性がある。pointText / areaText / contents は背面で約 0.3 秒だったが、
+  パス上文字などは確かめていないので残している）
+- `saveAs` の保存先フォルダが無いと、`DONTDISPLAYALERTS` でも「別名で保存」パネルが開いて止まる。
+  パネルが閉じるまでスクリプトは終わらず、その間に届いた Apple Event は入れ子で実行される
 
 # 結果の形の規約
 
