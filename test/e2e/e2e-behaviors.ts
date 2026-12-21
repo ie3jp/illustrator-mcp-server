@@ -640,7 +640,7 @@ async function runPhases(): Promise<void> {
         const r = await call('convert_to_outlines', { target: '__t3_outl' });
         assert(r.success === false, `success should be false: ${brief(r)}`);
         assert(r.convertedCount === 1 && r.failedCount === 1, `1 converted / 1 failed expected: ${brief(r)}`);
-        assert(r.failed[0].uuid === t2.uuid && typeof r.failed[0].reason === 'string', `failed[] should name the locked frame: ${brief(r)}`);
+        assert(r.failed[0].uuid === t2.uuid && typeof r.failed[0].message === 'string', `failed[] should name the locked frame: ${brief(r)}`);
         void t1;
       });
 
@@ -1390,6 +1390,15 @@ async function runPhases(): Promise<void> {
         const r = await call('save_document', { mode: 'save_as', path: out });
         assert(r.error === true && r.fileExists === true, `fileExists missing: ${brief(r)}`);
         assert(readFileSync(out, 'utf-8') === 'KEEP', 'existing file must be untouched');
+      });
+
+      await t('save_document save_as into a missing folder → error, no Save As panel', async () => {
+        const out = `${TMP}/no-such-folder/out.ai`;
+        const r = await call('save_document', { mode: 'save_as', path: out });
+        assert(r.error === true && /directory does not exist/.test(r.message), `should reject: ${brief(r)}`);
+        assert(!existsSync(out), 'nothing should be written');
+        const info = await call('get_document_info');
+        assert(info.fileName === currentDocName, 'Illustrator should still respond');
       });
 
       await t('close_document without save on a modified doc → error with unsavedChanges, doc stays open', async () => {
