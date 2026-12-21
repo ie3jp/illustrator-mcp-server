@@ -163,8 +163,10 @@ export interface JsxResult {
  *
  * ツール本体は警告ダイアログを止めた状態（DONTDISPLAYALERTS）で実行し、終わったら元の設定に戻す。
  * 既定の DISPLAYALERTS のままだと、macOS で Illustrator が背面にあるとき save / saveAs / close /
- * テキスト作成が aeInteractWithUser（アプリが前面に来るまで待つ API）に入って止まり、
- * 後続の呼び出しも待たされる（issue #66。2026 / 30.8.1 で実測）。
+ * テキスト作成が止まり、後続の呼び出しも待たされる（issue #66。2026 / 30.8.1 で実測）。
+ * saveAs と close は aeInteractWithUser（アプリが前面に来るまで待つ API）での停止をスタックで確認した。
+ * 戻すのは JSX が finally に達したとき。こちらがタイムアウトしても、Illustrator 側の処理が
+ * 続いている間は DONTDISPLAYALERTS のままになる。
  *
  * 本体を関数で包むのは、try ブロックの中に関数宣言を置かないため（ES3 では未定義の動作）。
  */

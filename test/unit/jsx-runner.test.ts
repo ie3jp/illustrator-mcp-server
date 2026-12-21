@@ -78,10 +78,10 @@ describe('JSX runner result validation and heavy options', () => {
 
 describe('警告ダイアログの抑止（issue #66）', () => {
   /** 組み立てた JSX を fake の app で評価し、実行中と実行後の userInteractionLevel を返す */
-  async function runBuilt(toolScript: string) {
+  async function runBuilt(toolScript: string, initial = 'USER_SETTING') {
     await executeJsx(toolScript, {});
     const jsx = mocks.writeJsx.mock.calls[0][1] as string;
-    const app = { userInteractionLevel: 'USER_SETTING' };
+    const app = { userInteractionLevel: initial };
     const seen: string[] = [];
     let thrown: unknown;
     try {
@@ -110,6 +110,18 @@ describe('警告ダイアログの抑止（issue #66）', () => {
     expect(r.thrown).toBeUndefined();
     expect(r.seen).toEqual(['DONTDISPLAYALERTS']);
     expect(r.after).toBe('USER_SETTING');
+  });
+
+  it('ツールが途中で return しても元の設定に戻す', async () => {
+    const r = await runBuilt('seen.push("before"); if (true) return; seen.push("after");');
+    expect(r.seen).toEqual(['before']);
+    expect(r.after).toBe('USER_SETTING');
+  });
+
+  it('もともと DONTDISPLAYALERTS なら、そのまま残す（入れ子で実行されたときの内側もこの形）', async () => {
+    const r = await runBuilt('seen.push(app.userInteractionLevel);', 'DONTDISPLAYALERTS');
+    expect(r.seen).toEqual(['DONTDISPLAYALERTS']);
+    expect(r.after).toBe('DONTDISPLAYALERTS');
   });
 
   it('ツールが例外を投げても元の設定に戻し、例外は握りつぶさない', async () => {

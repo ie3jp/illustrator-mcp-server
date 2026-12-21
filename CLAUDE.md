@@ -77,13 +77,15 @@
 - エラー番号は末尾の `(-1712)` の形で判定する。stderr には必ず一時スクリプトのパスが入り、
   UUID の 4 桁グループが "1712" になりうるため、部分一致では誤分類する
 - **警告ダイアログが有効（既定の `DISPLAYALERTS`）だと、背面の Illustrator は一部の API で止まる。**
-  `save` / `saveAs` / `close` / `textFrames.pointText` が macOS の `aeInteractWithUser`
-  （アプリが前面に来るまで待つ API）に入る。saveAs と close は停止中のスタックで確認した
-  （2026 / 30.8.1、2026-12、issue #66）。以前「原因不明」としていた、背面のテキスト作成が
+  `save` / `saveAs` / `close` / `textFrames.pointText` で実測した（2026 / 30.8.1、2026-12、issue #66）。
+  saveAs と close は、停止中のスタックで macOS の `aeInteractWithUser`（アプリが前面に来るまで
+  待つ API）に入っていることを確認した。残りは同じ対策で直ったことからの推定。以前「原因不明」としていた、背面のテキスト作成が
   1 API あたり 240 秒待たされる現象も、`DONTDISPLAYALERTS` で約 0.3 秒になったので同じ原因と見ている
 - 止まっている間は後続の Apple Event も待たされ、AppleScript の `activate` も届かない。
   解除するにはユーザーが前面にするか、`open -a` で OS 側から前面化する
 - そのため `buildJsx`（jsx-runner.ts）が全ツールを `DONTDISPLAYALERTS` で実行し、終わったら元に戻す。
+  止まるツールだけに絞らないのは、どの API が止まるか確定できず、適用漏れを作るため。
+  起動時に一度だけ切る方式にしないのは、ユーザーの手作業中の警告まで消えるため。
   ツールごとに設定しなくてよい。e2e の fixture やプローブなど `buildJsx` を通らない JSX には効かない
 - `saveAs` に `IllustratorSaveOptions` を渡しても停止は防げない（単独で試して確認）
 - `activate: true` を指定するのは次の 2 種類だけ:
