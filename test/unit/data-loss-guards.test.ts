@@ -859,16 +859,45 @@ describe('manage_layers', () => {
 // ---------------------------------------------------------------------------
 
 describe('save_document', () => {
-  function makeFile(existing: string[]) {
+  function makeFile(existing: string[], parentExists = true) {
     return class FakeFile {
       fsName: string;
       exists: boolean;
+      parent: { fsName: string; exists: boolean };
       constructor(p: string) {
         this.fsName = p;
         this.exists = existing.includes(p);
+        this.parent = { fsName: p.replace(/\/[^/]*$/, ''), exists: parentExists };
       }
     };
   }
+
+  it('save_as の保存先フォルダが無ければ saveAs を呼ばずにエラー（パネルが開いて止まるため）', async () => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {
+      mode: 'save_as',
+      path: '/no-such-dir-for-test/new.ai',
+      overwrite: true,
+    });
+    const saveAs = vi.fn();
+    const app = { activeDocument: { saveAs } };
+    const result = runJsx(code, params, { app, File: makeFile([], false) });
+    expect(result.error).toBe(true);
+    expect(result.message).toContain('Output directory does not exist: /no-such-dir-for-test');
+    expect(saveAs).not.toHaveBeenCalled();
+  });
+
+  it('save_as の保存先フォルダがあり、同名ファイルが無ければ保存する', async () => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {
+      mode: 'save_as',
+      path: '/no-such-dir-for-test/new.ai',
+    });
+    const saveAs = vi.fn();
+    const app = { activeDocument: { saveAs } };
+    const result = runJsx(code, params, { app, File: makeFile([]) });
+    expect(saveAs).toHaveBeenCalled();
+    expect(result.success).toBe(true);
+    expect(result.overwritten).toBe(false);
+  });
 
   it('パス省略時は非冪等なので idempotentHint を立てない', () => {
     const { config } = captureTool(registerSaveDocument, 'save_document');

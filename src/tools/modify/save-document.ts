@@ -53,7 +53,16 @@ if (preflight) {
       var saveFile = new File(savePath);
       // 明示パスの既存ファイルは overwrite: true のときだけ上書きする（無関係なファイルの破壊を防ぐ）
       var existed = saveFile.exists;
-      if (existed && params.overwrite !== true) {
+      var parentFolder = saveFile.parent;
+      if (!parentFolder.exists) {
+        // フォルダが無いまま saveAs すると Illustrator が「別名で保存」パネルを開き、
+        // 閉じられるまで後続の呼び出しも含めて止まる（警告を切っていても開く）
+        writeResultFile(RESULT_PATH, {
+          error: true,
+          path: savePath,
+          message: "Output directory does not exist: " + parentFolder.fsName + ". Nothing was saved."
+        });
+      } else if (existed && params.overwrite !== true) {
         writeResultFile(RESULT_PATH, {
           error: true,
           fileExists: true,
