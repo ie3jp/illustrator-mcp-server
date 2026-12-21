@@ -160,6 +160,13 @@ export interface JsxResult {
 
 /**
  * osascript / PowerShell COM 用 JSX ビルダー（ファイルベース I/O）
+ *
+ * ツール本体は警告ダイアログを止めた状態（DONTDISPLAYALERTS）で実行し、終わったら元の設定に戻す。
+ * 既定の DISPLAYALERTS のままだと、macOS で Illustrator が背面にあるとき save / saveAs / close /
+ * テキスト作成が aeInteractWithUser（アプリが前面に来るまで待つ API）に入って止まり、
+ * 後続の呼び出しも待たされる（issue #66。2026 / 30.8.1 で実測）。
+ *
+ * 本体を関数で包むのは、try ブロックの中に関数宣言を置かないため（ES3 では未定義の動作）。
  */
 async function buildJsx(
   toolScript: string,
@@ -171,7 +178,16 @@ async function buildJsx(
 ${helpers}
 var PARAMS_PATH = ${JSON.stringify(paramsPath)};
 var RESULT_PATH = ${JSON.stringify(resultPath)};
+function __runTool() {
 ${toolScript}
+}
+var __prevInteractionLevel = app.userInteractionLevel;
+app.userInteractionLevel = UserInteractionLevel.DONTDISPLAYALERTS;
+try {
+  __runTool();
+} finally {
+  app.userInteractionLevel = __prevInteractionLevel;
+}
 })();`;
 }
 
@@ -408,10 +424,9 @@ export async function executeJsx(
  * 重い処理用の JSX 実行（タイムアウト延長）。
  * activate: true を指定するのは次の 2 種類だけ。
  * 1. executeMenuCommand を使うツール（前面でないと失敗する）
- * 2. テキストを作るツール（前面でないと 1 API あたり 240 秒待たされる。実測 2026-11:
- *    背面で textFrames.pointText + contents が 480014 / 480040 / 480009 ms、
- *    前面では 0〜2 ms。3 回が 31 ms 以内に収まることから固定タイマーと判断した。
- *    矩形・パス・配置・読み取りは背面でも 0.3〜4 秒で終わるため前面化しない）
+ * 2. テキストを作るツール（警告ダイアログが有効だと、背面では 1 API あたり 240 秒待たされた。
+ *    buildJsx が DONTDISPLAYALERTS にするようになり、背面でも約 0.3 秒で終わることを
+ *    pointText / areaText / contents で確認したが、パス上文字などは未確認なので前面化は残している）
  */
 export async function executeJsxHeavy(
   jsxCode: string,
