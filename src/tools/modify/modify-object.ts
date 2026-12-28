@@ -371,10 +371,7 @@ export function register(server: McpServer): void {
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async (params) => {
-      // テキストの contents 代入は背面だと 240 秒待たされる（実測）。その指定があるときだけ前面化する。
-      // 位置・色・サイズなどの変更は背面でも瞬時なのでフォーカスを奪わない
-      const changesText = typeof (params as { properties?: { contents?: unknown } }).properties?.contents === 'string';
-      return executeToolJsx(jsxCode, params, { activate: changesText, resolveCoordinate: true });
+      return executeToolJsx(jsxCode, params, { resolveCoordinate: true });
     },
   );
 }

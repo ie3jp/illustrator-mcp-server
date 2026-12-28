@@ -88,10 +88,9 @@
   起動時に一度だけ切る方式にしないのは、ユーザーの手作業中の警告まで消えるため。
   ツールごとに設定しなくてよい。e2e の fixture やプローブなど `buildJsx` を通らない JSX には効かない
 - `saveAs` に `IllustratorSaveOptions` を渡しても停止は防げない（単独で試して確認）
-- `activate: true` を指定するのは次の 2 種類だけ:
-  `executeMenuCommand` を使うツール（前面でないと失敗する）と、テキストを書くツール
-  （上の対策で不要になった可能性がある。pointText / areaText / contents は背面で約 0.3 秒だったが、
-  パス上文字などは確かめていないので残している）
+- `activate: true` を指定するのは `executeMenuCommand` を使うツールだけ（前面でないと失敗する）。
+  テキストを書くツールは上の対策で背面でも止まらない（2026 / 30.8.3 の背面で、ポイント文字・エリア内文字・
+  パス上文字・contents の書き換え・apply_dataset・import_csv を確認）
 - `saveAs` の保存先フォルダが無いと、`DONTDISPLAYALERTS` でも「別名で保存」パネルが開いて止まる。
   パネルが閉じるまでスクリプトは終わらず、その間に届いた Apple Event は入れ子で実行される
 
