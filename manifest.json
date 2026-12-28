@@ -53,6 +53,7 @@
     { "name": "get_separation_info", "description": "Get color separation information" },
     { "name": "preflight_check", "description": "Run pre-press quality checks" },
     { "name": "check_text_consistency", "description": "Analyze text frames for placeholder text and notation variations" },
+    { "name": "check_text_fit", "description": "Find text that is cut off, outside the artboard, or sticking out of the shape behind it" },
     { "name": "set_workflow", "description": "Set session-level workflow and default coordinate system" },
     { "name": "create_rectangle", "description": "Create a rectangle" },
     { "name": "create_ellipse", "description": "Create an ellipse" },
