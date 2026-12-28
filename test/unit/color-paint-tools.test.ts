@@ -56,7 +56,7 @@ async function runTool(
   const sentParams = mockExecuteJsx.mock.calls[0][1];
   const code = `
     var TextType = { POINTTEXT: 1, AREATEXT: 2, PATHTEXT: 3 };
-    var ComposerEngineType = { optycaComposer: "OPTYCA" };
+    var ComposerEngineType = { latinCJKComposer: "LATIN_CJK", optycaComposer: "OPTYCA" };
     var Justification = { LEFT: "J_LEFT", CENTER: "J_CENTER", RIGHT: "J_RIGHT" };
     var DocumentColorSpace = { CMYK: "DCS_CMYK", RGB: "DCS_RGB" };
     function CMYKColor() { this.typename = "CMYKColor"; }
@@ -179,6 +179,41 @@ describe('modify_object のコンポーザー（issue #72）', () => {
     expect(composerOf(gujarati)).toBeUndefined();
     expect((await run(gujarati, { composer: 'auto' })).composer).toBe('optyca');
     expect(composerOf(gujarati)).toBe('OPTYCA');
+  });
+
+  // 実機と同じく、属性がすべて既定値になる代入を無視する段落
+  function makeIndicText(spaceAfter: number, frozen = false) {
+    const text = makeText(rgb(0, 0, 0));
+    const v: Record<string, unknown> = { composerEngine: 'OPTYCA', spaceAfter };
+    for (const key of ['composerEngine', 'spaceAfter']) {
+      Object.defineProperty(text.textRange.paragraphAttributes, key, {
+        get: () => v[key],
+        set: (n: unknown) => {
+          const next = { ...v, [key]: n };
+          if (!frozen && (next.composerEngine !== 'LATIN_CJK' || next.spaceAfter !== 0)) Object.assign(v, next);
+        },
+      });
+    }
+    return { text, v };
+  }
+
+  it('latin_cjk で Adobe のコンポーザーに戻す。既存の段落後のアキは変えない', async () => {
+    const plain = makeIndicText(0);
+    const r = await run(plain.text, { contents: 'Hello', composer: 'latin_cjk' });
+    expect(r.success).toBe(true);
+    expect(r.composer).toBe('latin_cjk');
+    expect(plain.v).toEqual({ composerEngine: 'LATIN_CJK', spaceAfter: 0.01 });
+
+    const spaced = makeIndicText(6);
+    expect((await run(spaced.text, { composer: 'latin_cjk' })).success).toBe(true);
+    expect(spaced.v).toEqual({ composerEngine: 'LATIN_CJK', spaceAfter: 6 });
+  });
+
+  it('戻せなければ成功と報告しない', async () => {
+    const r = await run(makeIndicText(0, true).text, { composer: 'latin_cjk' });
+    expect(r.success).toBe(false);
+    expect(r.composer).toBeUndefined();
+    expect(r.failed[0].property).toBe('composer');
   });
 
   it('他の属性だけの変更では触らない', async () => {

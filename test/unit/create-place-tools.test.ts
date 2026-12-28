@@ -248,9 +248,10 @@ describe('create_text_frame (T11-5, B, C)', () => {
     await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'વિકાસ', composer: 'unchanged' }, makeApp(kept));
     expect(kept.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBeUndefined();
 
-    // Illustrator は latinCJK への代入を無視することがあるため、選択肢として受け付けない
-    const schema = captureInputSchema(registerCreateTextFrame);
-    expect(schema.safeParse({ x: 0, y: 0, contents: 'x', composer: 'latin_cjk' }).success).toBe(false);
+    const latin = makeDoc();
+    const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'વિકાસ', composer: 'latin_cjk' }, makeApp(latin));
+    expect(r.composer).toBe('latin_cjk');
+    expect(latin.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBe('LATIN_CJK');
   });
 
   it('コンポーザーを設定できなくても、作成したテキストは残して warnings で伝える', async () => {

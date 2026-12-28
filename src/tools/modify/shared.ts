@@ -335,15 +335,12 @@ function applyJustification(tf, name) {
  * コンポーザー（ParagraphAttributes.composerEngine）。段落パネルのメニューの
  * 「中東言語および南アジア言語コンポーザー」が optyca、「Adobe 日本語 / 欧文コンポーザー」が latinCJK。
  * latinCJK のままだと、インド系文字は結合せず母音記号の位置も崩れる（issue #72。成功として返るため気づきにくい）。
- *
- * latinCJK へ戻す指定は用意しない。単一行コンポーザーのとき latinCJKComposer の代入は
- * エラーにならず無視され、everyLineComposer を経由すると今度は全行のまま戻らない（実機確認）。
  */
 export const composerSchema = z
-  .enum(['auto', 'optyca', 'unchanged'])
+  .enum(['auto', 'optyca', 'latin_cjk', 'unchanged'])
   .optional()
   .describe(
-    'Text composer for the whole frame. "auto" (default) switches to the Middle Eastern & South Asian composer when contents include Indic script (Devanagari, Gujarati, Bengali, Tamil, etc.), which is needed to join the letters correctly, and otherwise leaves the composer as it is. "optyca" always uses that composer; "unchanged" never switches. Switching back to the Adobe composer is not supported by Illustrator scripting.',
+    'Text composer for the whole frame. "auto" (default) switches to the Middle Eastern & South Asian composer when contents include Indic script (Devanagari, Gujarati, Bengali, Tamil, etc.), which is needed to join the letters correctly, and otherwise leaves the composer as it is. "optyca" always uses that composer; "latin_cjk" switches to the Adobe composer; "unchanged" never switches.',
   );
 
 export const TEXT_COMPOSER_JSX = `
@@ -352,9 +349,34 @@ function hasIndicText(s) {
   return /[\\u0900-\\u0DFF]/.test(String(s));
 }
 
+// Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+// 既定の latinCJK に戻すとこれに当たる。見た目に影響しない 0.01pt を段落後のアキに入れると、
+// 既定値でない属性が残って通る（この場合アキは必ず既定値の 0 なので、上書きしても失うものはない）
+function applyLatinComposer(tf) {
+  var latin = ComposerEngineType.latinCJKComposer;
+  tf.textRange.paragraphAttributes.composerEngine = latin;
+  var paras = tf.textRange.paragraphs;
+  var stuck = 0;
+  for (var i = 0; i < paras.length; i++) {
+    var pa;
+    // 空の段落は読めないことがある。書き込みは全体に済んでいるので飛ばす
+    try { pa = paras[i].paragraphAttributes; if (pa.composerEngine === latin) continue; } catch (eRead) { continue; }
+    if (pa.spaceAfter === 0) {
+      pa.spaceAfter = 0.01;
+      pa.composerEngine = latin;
+    }
+    if (paras[i].paragraphAttributes.composerEngine !== latin) stuck++;
+  }
+  if (stuck > 0) throw new Error(stuck + " paragraph(s) did not switch to the Adobe composer");
+}
+
 // 設定したコンポーザー名を返す（変更不要なら null）。contents を書いた後に呼ぶ
 function applyComposer(tf, contents, composer) {
   if (composer === "unchanged") return null;
+  if (composer === "latin_cjk") {
+    applyLatinComposer(tf);
+    return "latin_cjk";
+  }
   if (composer !== "optyca" && !hasIndicText(contents)) return null;
   tf.textRange.paragraphAttributes.composerEngine = ComposerEngineType.optycaComposer;
   return "optyca";
