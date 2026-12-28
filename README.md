@@ -388,7 +388,7 @@ Pre-built workflow templates available in the Claude Desktop prompt picker.
 | `create_path` | Create a custom path (with Bezier handles) |
 | `place_image` | Place a raster/PDF image file as linked or embedded (SVG is rejected — use `import_svg_as_editable`) |
 | `import_svg_as_editable` | Import an SVG file as editable Illustrator paths/text/groups (not as a linked image) |
-| `modify_object` | Modify properties of an existing object (incl. text tracking, leading and alignment). Fill/stroke on a group or compound path is applied to every path and text inside it |
+| `modify_object` | Modify properties of an existing object (incl. text tracking, leading, alignment and paragraph spacing, dashed strokes, and blending mode). Fill/stroke on a group or compound path is applied to every path and text inside it |
 | `convert_to_outlines` | Convert text to outlines |
 | `create_document` | Create a new document (size, color mode) |
 | `close_document` | Close the active document (with unsaved changes, it won't close unless `save` is specified) |

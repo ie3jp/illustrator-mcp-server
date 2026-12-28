@@ -2,7 +2,25 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeToolJsx } from '../tool-executor.js';
 import { coordinateSystemSchema } from '../session.js';
-import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
+import {
+  colorSchema,
+  strokeSchema,
+  COLOR_HELPERS_JSX,
+  FONT_HELPERS_JSX,
+  DESTRUCTIVE_ANNOTATIONS,
+  PARAGRAPH_SPACING_JSX,
+  spaceAfterSchema,
+  spaceBeforeSchema,
+} from './shared.js';
+
+/** 名前は get_effects が返す blendingMode と同じ */
+const BLENDING_MODES = {
+  normal: 'NORMAL', multiply: 'MULTIPLY', screen: 'SCREEN', overlay: 'OVERLAY',
+  softLight: 'SOFTLIGHT', hardLight: 'HARDLIGHT', colorDodge: 'COLORDODGE', colorBurn: 'COLORBURN',
+  darken: 'DARKEN', lighten: 'LIGHTEN', difference: 'DIFFERENCE', exclusion: 'EXCLUSION',
+  hue: 'HUE', saturationBlend: 'SATURATIONBLEND', colorBlend: 'COLORBLEND', luminosity: 'LUMINOSITY',
+} as const;
+const BLENDING_MODE_NAMES = Object.keys(BLENDING_MODES) as [keyof typeof BLENDING_MODES, ...(keyof typeof BLENDING_MODES)[]];
 
 /**
  * modify_object — オブジェクトのプロパティ変更
@@ -24,6 +42,8 @@ if (preflight) {
     var coordSystem = params.coordinate_system || "artboard-web";
     ${COLOR_HELPERS_JSX}
     ${FONT_HELPERS_JSX}
+    ${PARAGRAPH_SPACING_JSX}
+    var BLENDING_MODES = ${JSON.stringify(BLENDING_MODES)};
 
     function applyFillToTarget(t, colorObj) {
       if (t.typename === "TextFrame") {
@@ -67,6 +87,8 @@ if (preflight) {
       var targetErrors = [];
       var mismatched = 0;
       var converted = 0;
+      var textLineStyle = 0;
+      var dashedNoStroke = 0;
       for (var ti = 0; ti < targets.length; ti++) {
         var t = targets[ti];
         try {
@@ -88,6 +110,14 @@ if (preflight) {
             if (ok !== false && typeof value.width === "number" && !(value.color && value.color.type === "none") &&
                 Math.abs(st.width - value.width) > 0.01) {
               ok = false;
+            }
+            if (value.dash || value.cap || typeof value.dash_offset === "number") {
+              if (t.typename === "TextFrame") {
+                textLineStyle++;
+              } else {
+                if (value.dash && t.strokeDashes.join() !== value.dash.join()) ok = false;
+                if (value.dash && value.dash.length > 0 && !t.stroked) dashedNoStroke++;
+              }
             }
           }
           // 色空間が違って値比較できない場合、書き込み前と同じ色のままなら反映されていないとみなす
@@ -114,6 +144,12 @@ if (preflight) {
       }
       if (converted > 0) {
         warnings.push(kind + ": " + converted + " objects read back in a different color space (converted to the document color mode)");
+      }
+      if (textLineStyle > 0) {
+        warnings.push("stroke: dash and cap were not applied to " + textLineStyle + " text object(s); Illustrator only supports them on paths");
+      }
+      if (dashedNoStroke > 0) {
+        warnings.push("stroke: " + dashedNoStroke + " object(s) have a dash pattern but no visible stroke; set stroke.color to show it");
       }
       var skippedText = describeSkippedPaint(skipped);
       if (skippedText) {
@@ -192,6 +228,14 @@ if (preflight) {
         catch(e) { failed.push({ property: "opacity", message: e.message }); }
       }
 
+      if (props.blending_mode) {
+        try {
+          var blend = BlendModes[BLENDING_MODES[props.blending_mode]];
+          item.blendingMode = blend;
+          if (item.blendingMode !== blend) throw new Error("the object did not take the requested blending mode");
+        } catch(e) { failed.push({ property: "blending_mode", message: e.message }); }
+      }
+
       if (typeof props.rotation === "number") {
         try {
           var rotMode = props.rotation_mode || "delta";
@@ -263,6 +307,14 @@ if (preflight) {
         } catch(e) { failed.push({ property: "justification", message: e.message }); }
       }
 
+      var wantsSpacing = typeof props.space_before === "number" || typeof props.space_after === "number";
+      if (wantsSpacing) {
+        try {
+          if (item.typename !== "TextFrame") throw new Error("paragraph spacing only applies to text frames");
+          applyParagraphSpacing(item, props.space_before, props.space_after);
+        } catch(e) { failed.push({ property: "paragraph_spacing", message: e.message }); }
+      }
+
       // locked=true は他の変更を全て終えてから最後に適用する
       if (props.locked === true) {
         try { item.locked = true; }
@@ -296,6 +348,16 @@ if (preflight) {
             ((vj === Justification.RIGHT) ? "right" : String(vj)));
         } catch(eVJ) {
           failed.push({ property: "verify", message: "could not read back justification: " + describeTextReadError(eVJ) });
+        }
+      }
+
+      if (wantsSpacing && item.typename === "TextFrame") {
+        try { verifiedState.paragraphSpacing = readParagraphSpacing(item); }
+        catch(eVS) { failed.push({ property: "verify", message: "could not read back paragraph spacing: " + describeTextReadError(eVS) }); }
+      }
+      if (props.blending_mode) {
+        for (var bm in BLENDING_MODES) {
+          if (BLENDING_MODES.hasOwnProperty(bm) && item.blendingMode === BlendModes[BLENDING_MODES[bm]]) verifiedState.blendingMode = bm;
         }
       }
 
@@ -340,6 +402,7 @@ export function register(server: McpServer): void {
             fill: colorSchema.describe('Fill color. For text frames this is the character color; for groups/compound paths it is applied to all paths and text inside'),
             stroke: strokeSchema.describe('Stroke settings. For groups/compound paths it is applied to all paths and text inside'),
             opacity: z.number().optional().describe('Opacity (0-100)'),
+            blending_mode: z.enum(BLENDING_MODE_NAMES).optional().describe('Blending mode, as in the Transparency panel. "normal" resets it. Works on paths, text, images and groups'),
             rotation: z.number().optional().describe('Rotation in degrees. Default mode is "delta" (additive). Use rotation_mode: "absolute" for target angle.'),
             rotation_mode: z.enum(['delta', 'absolute']).optional().default('delta').describe('delta = add to current rotation, absolute = set to exact angle'),
             name: z.string().optional().describe('Object name'),
@@ -360,6 +423,8 @@ export function register(server: McpServer): void {
               .enum(['left', 'center', 'right'])
               .optional()
               .describe('Paragraph alignment for text frames, applied to all paragraphs'),
+            space_before: spaceBeforeSchema,
+            space_after: spaceAfterSchema,
             leading: z
               .union([z.number().positive(), z.literal('auto')])
               .optional()

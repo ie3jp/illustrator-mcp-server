@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { coordinateSystemSchema } from '../session.js';
 import { executeToolJsx } from '../tool-executor.js';
-import { colorSchema, COLOR_HELPERS_JSX, WRITE_ANNOTATIONS } from './shared.js';
+import { strokeSchema, COLOR_HELPERS_JSX, WRITE_ANNOTATIONS } from './shared.js';
 
 /**
  * create_line — 直線の作成
@@ -38,15 +38,6 @@ if (preflight) {
 
     if (params.stroke) {
       applyStroke(line, params.stroke, true);
-      if (params.stroke.cap) {
-        if (params.stroke.cap === "round") {
-          line.strokeCap = StrokeCap.ROUNDENDCAP;
-        } else if (params.stroke.cap === "projecting") {
-          line.strokeCap = StrokeCap.PROJECTINGENDCAP;
-        } else {
-          line.strokeCap = StrokeCap.BUTTENDCAP;
-        }
-      }
     } else {
       line.stroked = true;
     }
@@ -74,17 +65,7 @@ export function register(server: McpServer): void {
         y1: z.number().describe('Start point Y coordinate'),
         x2: z.number().describe('End point X coordinate'),
         y2: z.number().describe('End point Y coordinate'),
-        stroke: z
-          .object({
-            color: colorSchema.describe('Stroke color'),
-            width: z.number().optional().describe('Stroke width'),
-            cap: z
-              .enum(['butt', 'round', 'projecting'])
-              .optional()
-              .describe('Line cap style'),
-          })
-          .optional()
-          .describe('Stroke settings'),
+        stroke: strokeSchema.describe('Stroke settings'),
         layer_name: z.string().optional().describe('Target layer name'),
         name: z.string().optional().describe('Object name'),
         coordinate_system: coordinateSystemSchema,

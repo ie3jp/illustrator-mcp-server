@@ -1140,6 +1140,7 @@ function verifyItem(item, coordSystem, artboardRect) {
   try {
     if (item.stroked) {
       snap.stroke = { color: colorToObject(item.strokeColor), width: item.strokeWidth };
+      if (item.strokeDashes && item.strokeDashes.length > 0) snap.stroke.dash = item.strokeDashes;
     }
   } catch(e) {}
 

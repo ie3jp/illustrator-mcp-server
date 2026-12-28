@@ -203,7 +203,7 @@ export function makeLayer(name = 'Layer 1', props: Fake = {}): Fake {
       add(makeItem('PathItem', { geometricBounds: [left, top, left + w, top - h], filled: true, stroked: true })),
     ellipse: (top: number, left: number, w: number, h: number) =>
       add(makeItem('PathItem', { geometricBounds: [left, top, left + w, top - h], filled: true, stroked: true })),
-    add: () => add(makeItem('PathItem')),
+    add: () => add(makeItem('PathItem', { setEntirePath() {} })),
   };
   layer.textFrames = {
     add: () => add(makeTextFrame()),
@@ -315,6 +315,7 @@ export function runToolJsx(toolJsx: string, params: Record<string, unknown>, app
     var GradientType = { LINEAR: "LINEAR", RADIAL: "RADIAL" };
     var ElementPlacement = { PLACEATEND: "PLACEATEND", PLACEATBEGINNING: "PLACEATBEGINNING" };
     var SaveOptions = { DONOTSAVECHANGES: "DONOTSAVECHANGES" };
+    var StrokeCap = { BUTTENDCAP: 'BUTT', ROUNDENDCAP: 'ROUND', PROJECTINGENDCAP: 'PROJECTING' };
     var Justification = {
       LEFT: "LEFT", CENTER: "CENTER", RIGHT: "RIGHT", FULLJUSTIFY: "FULLJUSTIFY",
       FULLJUSTIFYLASTLINELEFT: "FULLJUSTIFYLASTLINELEFT",
