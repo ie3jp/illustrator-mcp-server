@@ -403,6 +403,7 @@ Pre-built workflow templates available in the Claude Desktop prompt picker.
 | `ungroup_objects` | Ungroup a group, releasing children |
 | `duplicate_objects` | Duplicate objects with optional offset |
 | `set_z_order` | Change stacking order (front/back) |
+| `apply_drop_shadow` | Add, replace, or remove a drop shadow |
 | `move_to_layer` | Move objects to a different layer |
 | `delete_objects` | Delete objects by UUID (locked objects need `force_unlock`; `undo` may revert it, but undo steps follow Illustrator's history, not MCP calls) |
 | `manage_artboards` | Add, remove, resize, rename, rearrange artboards |
