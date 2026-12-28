@@ -78,6 +78,8 @@
     { "name": "list_fonts", "description": "List fonts available in Illustrator" },
     { "name": "manage_artboards", "description": "Add, remove, resize, rename, or rearrange artboards" },
     { "name": "set_z_order", "description": "Change the stacking order of an object" },
+    { "name": "apply_effect", "description": "Add, replace, or remove a glow, soft edge, blur, or warp" },
+    { "name": "fade_object", "description": "Fade an image or object out towards one side (gradient opacity mask)" },
     { "name": "move_to_layer", "description": "Move objects to a different layer" },
     { "name": "delete_objects", "description": "Delete objects by UUID" },
     { "name": "create_crop_marks", "description": "Create crop marks (trim marks) on artboards" },
