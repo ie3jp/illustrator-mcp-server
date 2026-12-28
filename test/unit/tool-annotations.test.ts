@@ -46,7 +46,7 @@ const DESTRUCTIVE = [
   'apply_graphic_style', 'apply_text_style', 'close_document', 'convert_to_outlines',
   'create_crop_marks', 'create_gradient', 'delete_objects', 'export', 'export_pdf', 'extract_design_tokens',
   'group_objects', 'manage_artboards', 'manage_datasets', 'manage_layers', 'manage_linked_images',
-  'make_trap_stroke', 'manage_swatches', 'modify_object', 'place_symbol', 'replace_color', 'save_document',
+  'make_trap_stroke', 'manage_swatches', 'modify_object', 'pathfinder', 'place_symbol', 'replace_color', 'save_document',
   'undo', 'ungroup_objects',
 ];
 

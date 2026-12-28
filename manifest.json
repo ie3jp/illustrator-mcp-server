@@ -74,6 +74,7 @@
     { "name": "open_document", "description": "Open a document from a file path" },
     { "name": "group_objects", "description": "Group multiple objects" },
     { "name": "ungroup_objects", "description": "Ungroup a group" },
+    { "name": "pathfinder", "description": "Unite, subtract, intersect, or exclude overlapping shapes" },
     { "name": "duplicate_objects", "description": "Duplicate one or more objects" },
     { "name": "list_fonts", "description": "List fonts available in Illustrator" },
     { "name": "manage_artboards", "description": "Add, remove, resize, rename, or rearrange artboards" },
