@@ -56,6 +56,7 @@ async function runTool(
   const sentParams = mockExecuteJsx.mock.calls[0][1];
   const code = `
     var TextType = { POINTTEXT: 1, AREATEXT: 2, PATHTEXT: 3 };
+    var ComposerEngineType = { optycaComposer: "OPTYCA" };
     var Justification = { LEFT: "J_LEFT", CENTER: "J_CENTER", RIGHT: "J_RIGHT" };
     var DocumentColorSpace = { CMYK: "DCS_CMYK", RGB: "DCS_RGB" };
     function CMYKColor() { this.typename = "CMYKColor"; }
@@ -149,6 +150,43 @@ const CMYK_RED = { type: 'cmyk', c: 0, m: 100, y: 100, k: 0 };
 
 beforeEach(() => {
   mockExecuteJsx.mockClear();
+});
+
+describe('modify_object のコンポーザー（issue #72）', () => {
+  const run = (text: ReturnType<typeof makeText>, properties: Record<string, unknown>) =>
+    runTool(registerModifyObject, { uuid: 't', properties, coordinate_system: 'document' }, { findItem: () => text });
+  const composerOf = (text: ReturnType<typeof makeText>) =>
+    (text.textRange.paragraphAttributes as Record<string, unknown>).composerEngine;
+
+  it('contents がインド系文字なら optyca にし、それ以外では変えない', async () => {
+    const gujarati = makeText(rgb(0, 0, 0));
+    expect((await run(gujarati, { contents: 'વિકાસ' })).composer).toBe('optyca');
+    expect(composerOf(gujarati)).toBe('OPTYCA');
+
+    const latin = makeText(rgb(0, 0, 0));
+    expect((await run(latin, { contents: 'Hello' })).composer).toBeUndefined();
+    expect(composerOf(latin)).toBeUndefined();
+  });
+
+  it('contents なしでも composer だけを切り替えられ、auto は今の内容で判定する', async () => {
+    const text = makeText(rgb(0, 0, 0));
+    expect((await run(text, { composer: 'optyca' })).composer).toBe('optyca');
+    expect(composerOf(text)).toBe('OPTYCA');
+
+    const gujarati = makeText(rgb(0, 0, 0));
+    gujarati.contents = 'વિકાસ';
+    expect((await run(gujarati, { composer: 'unchanged' })).composer).toBeUndefined();
+    expect(composerOf(gujarati)).toBeUndefined();
+    expect((await run(gujarati, { composer: 'auto' })).composer).toBe('optyca');
+    expect(composerOf(gujarati)).toBe('OPTYCA');
+  });
+
+  it('他の属性だけの変更では触らない', async () => {
+    const text = makeText(rgb(0, 0, 0));
+    text.contents = 'વિકાસ';
+    expect((await run(text, { font_size: 20 })).composer).toBeUndefined();
+    expect(composerOf(text)).toBeUndefined();
+  });
 });
 
 describe('modify_object fill/stroke on containers', () => {

@@ -330,3 +330,44 @@ function applyJustification(tf, name) {
   tf.textRange.paragraphAttributes.justification = map[name];
 }
 `;
+
+/**
+ * コンポーザー（ParagraphAttributes.composerEngine）。段落パネルのメニューの
+ * 「中東言語および南アジア言語コンポーザー」が optyca、「Adobe 日本語 / 欧文コンポーザー」が latinCJK。
+ * latinCJK のままだと、インド系文字は結合せず母音記号の位置も崩れる（issue #72。成功として返るため気づきにくい）。
+ *
+ * latinCJK へ戻す指定は用意しない。単一行コンポーザーのとき latinCJKComposer の代入は
+ * エラーにならず無視され、everyLineComposer を経由すると今度は全行のまま戻らない（実機確認）。
+ */
+export const composerSchema = z
+  .enum(['auto', 'optyca', 'unchanged'])
+  .optional()
+  .describe(
+    'Text composer for the whole frame. "auto" (default) switches to the Middle Eastern & South Asian composer when contents include Indic script (Devanagari, Gujarati, Bengali, Tamil, etc.), which is needed to join the letters correctly, and otherwise leaves the composer as it is. "optyca" always uses that composer; "unchanged" never switches. Switching back to the Adobe composer is not supported by Illustrator scripting.',
+  );
+
+export const TEXT_COMPOSER_JSX = `
+// デーヴァナーガリー (U+0900) からシンハラ文字 (U+0DFF) まで
+function hasIndicText(s) {
+  return /[\\u0900-\\u0DFF]/.test(String(s));
+}
+
+// 設定したコンポーザー名を返す（変更不要なら null）。contents を書いた後に呼ぶ
+function applyComposer(tf, contents, composer) {
+  if (composer === "unchanged") return null;
+  if (composer !== "optyca" && !hasIndicText(contents)) return null;
+  tf.textRange.paragraphAttributes.composerEngine = ComposerEngineType.optycaComposer;
+  return "optyca";
+}
+
+// 作成済みのテキストを失わないよう、設定できなくても例外にせず warnings で伝える
+function applyComposerToResult(tf, contents, composer, result) {
+  try {
+    var applied = applyComposer(tf, contents, composer);
+    if (applied) result.composer = applied;
+  } catch (e) {
+    if (!(result.warnings instanceof Array)) result.warnings = [];
+    result.warnings.push("Could not set the text composer (" + e.message + "). Indic text may not be joined correctly.");
+  }
+}
+`;

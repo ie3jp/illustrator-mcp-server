@@ -224,6 +224,52 @@ describe('create_text_frame (T11-5, B, C)', () => {
     expect(r.verified.fontSize).toBe(12);
   });
 
+  it('インド系文字を含むときだけ、自動で optyca コンポーザーに切り替える（issue #72）', async () => {
+    for (const contents of ['વિકાસ', 'हिन्दी', 'বাংলা', 'தமிழ்', 'Bal Melo – બાળ મેળો']) {
+      const doc = makeDoc();
+      const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents }, makeApp(doc));
+      expect(r.composer).toBe('optyca');
+      expect(doc.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBe('OPTYCA');
+    }
+    for (const contents of ['Hello', '日本語テキスト', 'café', '']) {
+      const doc = makeDoc();
+      const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents }, makeApp(doc));
+      expect(r.composer).toBeUndefined();
+      expect(doc.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBeUndefined();
+    }
+  });
+
+  it('composer の指定は自動判定より優先する', async () => {
+    const forced = makeDoc();
+    await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'Hello', composer: 'optyca' }, makeApp(forced));
+    expect(forced.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBe('OPTYCA');
+
+    const kept = makeDoc();
+    await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'વિકાસ', composer: 'unchanged' }, makeApp(kept));
+    expect(kept.layers[0].pageItems[0].textRange.paragraphAttributes.composerEngine).toBeUndefined();
+
+    // Illustrator は latinCJK への代入を無視することがあるため、選択肢として受け付けない
+    const schema = captureInputSchema(registerCreateTextFrame);
+    expect(schema.safeParse({ x: 0, y: 0, contents: 'x', composer: 'latin_cjk' }).success).toBe(false);
+  });
+
+  it('コンポーザーを設定できなくても、作成したテキストは残して warnings で伝える', async () => {
+    const doc = makeDoc();
+    const layer = doc.layers[0];
+    const pointText = layer.textFrames.pointText;
+    layer.textFrames.pointText = (p: number[]) => {
+      const tf = pointText(p);
+      Object.defineProperty(tf.textRange.paragraphAttributes, 'composerEngine', { set() { throw new Error('unsupported'); } });
+      return tf;
+    };
+    const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'વિકાસ' }, makeApp(doc));
+    expect(r.success).toBe(true);
+    expect(r.uuid).toBeTruthy();
+    expect(r.composer).toBeUndefined();
+    expect(r.warnings[0]).toContain('unsupported');
+    expect(layer.pageItems).toHaveLength(1);
+  });
+
   it('schema: justification enum, positive leading, baseline wording', () => {
     const schema = captureInputSchema(registerCreateTextFrame);
     const base = { x: 0, y: 0, contents: 'x' };
@@ -245,6 +291,14 @@ describe('create_path_text (T11-5, C)', () => {
     expect(r.error).toBe(true);
     expect(r.font_candidates).toEqual([]);
     expect(layer.pageItems).toEqual([path]);
+  });
+
+  it('インド系文字のパス上文字も optyca コンポーザーにする', async () => {
+    const doc = makeDoc();
+    doc.layers[0].addItem(makeItem('PathItem', { note: UUID_A }));
+    const r = await runTool(registerCreatePathText, { path_uuid: UUID_A, contents: 'વિકાસ' }, makeApp(doc));
+    expect(r.composer).toBe('optyca');
+    expect(doc.layers[0].pageItems[1].textRange.paragraphAttributes.composerEngine).toBe('OPTYCA');
   });
 
   it('resolves the coordinate system and applies justification', async () => {

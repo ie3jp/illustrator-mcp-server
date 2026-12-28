@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeToolJsx } from '../tool-executor.js';
 import { coordinateSystemSchema } from '../session.js';
-import { FONT_HELPERS_JSX, JUSTIFICATION_JSX, WRITE_ANNOTATIONS } from './shared.js';
+import { composerSchema, FONT_HELPERS_JSX, JUSTIFICATION_JSX, TEXT_COMPOSER_JSX, WRITE_ANNOTATIONS } from './shared.js';
 
 /**
  * create_path_text — パスに沿ったテキスト作成
@@ -24,6 +24,7 @@ if (preflight) {
     var coordSystem = params.coordinate_system || "artboard-web";
     ${FONT_HELPERS_JSX}
     ${JUSTIFICATION_JSX}
+    ${TEXT_COMPOSER_JSX}
 
     // フォントは作成前に解決する。見つからなければ何も作らずエラー
     var resolvedFont = null;
@@ -72,7 +73,10 @@ if (preflight) {
 
       var uuid = ensureUUID(tf);
       var abRect = (coordSystem === "artboard-web") ? getActiveArtboardRect() : null;
-      var ptResult = { success: true, uuid: uuid, coordinateSystem: coordSystem, verified: verifyItem(tf, coordSystem, abRect) };
+      var ptResult = { success: true, uuid: uuid, coordinateSystem: coordSystem };
+      // 字形が変わると寸法も変わるため、verifyItem より先に設定する
+      applyComposerToResult(tf, rawContents, params.composer, ptResult);
+      ptResult.verified = verifyItem(tf, coordSystem, abRect);
       // 文字属性を読み返せなければ指定どおりか確かめられない。作成済みであることを添えて失敗にする
       if (ptResult.verified.textReadError) {
         ptResult.success = false;
@@ -116,6 +120,7 @@ export function register(server: McpServer): void {
           .enum(['left', 'center', 'right'])
           .optional()
           .describe('Alignment of the text along the path: left (from the path start) | center | right (toward the path end).'),
+        composer: composerSchema,
         layer_name: z.string().optional().describe('Target layer name'),
         name: z.string().optional().describe('Object name'),
         coordinate_system: coordinateSystemSchema,
