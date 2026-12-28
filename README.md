@@ -406,6 +406,8 @@ Pre-built workflow templates available in the Claude Desktop prompt picker.
 | `move_to_layer` | Move objects to a different layer |
 | `delete_objects` | Delete objects by UUID (locked objects need `force_unlock`; `undo` may revert it, but undo steps follow Illustrator's history, not MCP calls) |
 | `manage_artboards` | Add, remove, resize, rename, rearrange artboards |
+| `extract_artboard` | Copy one artboard into its own .ai file |
+| `replace_artboard` | Put edited single-artboard files back, saving a new version |
 | `manage_swatches` | Add, update, or delete swatches |
 | `manage_linked_images` | Relink or embed placed images |
 | `manage_datasets` | List/apply/create datasets, import/export variables |

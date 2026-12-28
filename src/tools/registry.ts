@@ -63,6 +63,8 @@ import { register as registerUngroupObjects } from './modify/ungroup-objects.js'
 import { register as registerDuplicateObjects } from './modify/duplicate-objects.js';
 import { register as registerListFonts } from './read/list-fonts.js';
 import { register as registerManageArtboards } from './modify/manage-artboards.js';
+import { register as registerExtractArtboard } from './modify/extract-artboard.js';
+import { register as registerReplaceArtboard } from './modify/replace-artboard.js';
 import { register as registerSetZOrder } from './modify/set-z-order.js';
 import { register as registerMoveToLayer } from './modify/move-to-layer.js';
 import { register as registerDeleteObjects } from './modify/delete-objects.js';
@@ -142,6 +144,8 @@ export function registerAllTools(server: McpServer): void {
   registerDuplicateObjects(server);
   registerListFonts(server);
   registerManageArtboards(server);
+  registerExtractArtboard(server);
+  registerReplaceArtboard(server);
   registerSetZOrder(server);
   registerMoveToLayer(server);
   registerDeleteObjects(server);

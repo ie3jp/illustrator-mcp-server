@@ -330,3 +330,119 @@ function applyJustification(tf, name) {
   tf.textRange.paragraphAttributes.justification = map[name];
 }
 `;
+
+/** アートボード単位で中身を別の文書へ写す（extract_artboard / replace_artboard） */
+export const ARTBOARD_COPY_JSX = `
+function xaClipBounds(group) {
+  for (var i = 0; i < group.pageItems.length; i++) {
+    var k = group.pageItems[i];
+    if (k.typename === "PathItem" && k.clipping) return k.geometricBounds;
+    if (k.typename === "CompoundPathItem" && k.pathItems.length > 0 && k.pathItems[0].clipping) return k.geometricBounds;
+  }
+  return null;
+}
+
+// 実際に見える範囲 [left, top, right, bottom]。空なら null
+function xaBounds(item) {
+  if (item.typename !== "GroupItem") return item.visibleBounds;
+  if (item.clipped) {
+    var c = xaClipBounds(item);
+    if (c) return c;
+  }
+  // 効果付きのグループは子より広がるので、クリップグループを含まなければそのまま使う
+  if (!xaHasClip(item)) return item.pageItems.length > 0 ? item.visibleBounds : null;
+  var b = null;
+  for (var i = 0; i < item.pageItems.length; i++) {
+    var k = xaBounds(item.pageItems[i]);
+    if (!k) continue;
+    b = b ? [Math.min(b[0], k[0]), Math.max(b[1], k[1]), Math.max(b[2], k[2]), Math.min(b[3], k[3])] : k;
+  }
+  return b;
+}
+
+function xaHasClip(group) {
+  for (var i = 0; i < group.pageItems.length; i++) {
+    var k = group.pageItems[i];
+    if (k.typename === "GroupItem" && (k.clipped || xaHasClip(k))) return true;
+  }
+  return false;
+}
+
+// 0.5pt 以下の重なりは隣のアートボードからの誤差とみなす
+function xaOverlaps(b, r) {
+  return Math.min(b[2], r[2]) - Math.max(b[0], r[0]) > 0.5 && Math.min(b[1], r[1]) - Math.max(b[3], r[3]) > 0.5;
+}
+
+// レイヤーごとに対象を集める。対象のないレイヤーは null
+function xaCollect(layer, rect, otherRects, stats) {
+  var node = { layer: layer, items: [], children: [] };
+  for (var i = 0; i < layer.pageItems.length; i++) {
+    var item = layer.pageItems[i];
+    var b = null;
+    try { b = xaBounds(item); } catch(e) {}
+    if (!b || !xaOverlaps(b, rect)) continue;
+    node.items.push(item);
+    for (var o = 0; o < otherRects.length; o++) {
+      if (xaOverlaps(b, otherRects[o])) { stats.shared++; stats.sharedNames.push(item.name || item.typename); break; }
+    }
+  }
+  for (var j = 0; j < layer.layers.length; j++) {
+    var child = xaCollect(layer.layers[j], rect, otherRects, stats);
+    if (child) node.children.push(child);
+  }
+  if (node.items.length === 0 && node.children.length === 0) return null;
+  if (node.items.length > 0 && node.children.length > 0) stats.mixed.push(layer.name);
+  stats.count += node.items.length;
+  return node;
+}
+
+function xaCopyLayerStyle(from, to) {
+  var keys = ["color", "opacity", "blendingMode", "isIsolated", "knockout", "printable", "preview", "dimPlacedImages"];
+  for (var k = 0; k < keys.length; k++) {
+    try { to[keys[k]] = from[keys[k]]; } catch(e) {}
+  }
+}
+
+// レイヤーの末尾（最背面）に複製し、座標を (dx, dy) ずらす
+function xaCopyItem(src, layer, dx, dy) {
+  var copy = src.duplicate(layer, ElementPlacement.PLACEATEND);
+  var from = src.position;
+  var to = copy.position;
+  var mx = from[0] + dx - to[0];
+  var my = from[1] + dy - to[1];
+  if (Math.abs(mx) > 0.01 || Math.abs(my) > 0.01) {
+    var locked = copy.locked;
+    var hidden = copy.hidden;
+    if (locked) copy.locked = false;
+    if (hidden) copy.hidden = false;
+    copy.translate(mx, my);
+    if (hidden) copy.hidden = true;
+    if (locked) copy.locked = true;
+  }
+}
+
+function xaCopyLayer(node, parent, dx, dy) {
+  var made = parent.layers.add();
+  made.name = node.layer.name;
+  xaCopyLayerStyle(node.layer, made);
+  // add() は最前面に入るので、背面側のサブレイヤーから作る
+  for (var c = node.children.length - 1; c >= 0; c--) xaCopyLayer(node.children[c], made, dx, dy);
+  for (var i = 0; i < node.items.length; i++) {
+    xaCopyItem(node.items[i], made, dx, dy);
+  }
+  // 中身を入れ終えてから
+  made.visible = node.layer.visible;
+  made.locked = node.layer.locked;
+}
+
+function xaIsOpen(file) {
+  return xaFindOpen(file) !== null;
+}
+
+function xaFindOpen(file) {
+  for (var i = 0; i < app.documents.length; i++) {
+    try { if (app.documents[i].fullName.fsName === file.fsName) return app.documents[i]; } catch(e) {}
+  }
+  return null;
+}
+`;
