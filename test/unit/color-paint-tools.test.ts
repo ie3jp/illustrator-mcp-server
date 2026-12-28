@@ -151,6 +151,54 @@ beforeEach(() => {
   mockExecuteJsx.mockClear();
 });
 
+describe('modify_object の揃え', () => {
+  /** 実機と同じく、属性がすべて既定値になる代入を無視する段落 */
+  function makeAlignedText(justification: string, spaceAfter: number, frozen = false) {
+    const text = makeText(rgb(0, 0, 0));
+    const v: Record<string, unknown> = { justification, spaceAfter };
+    const pa = text.textRange.paragraphAttributes as Record<string, unknown>;
+    for (const key of ['justification', 'spaceAfter']) {
+      Object.defineProperty(pa, key, {
+        get: () => v[key],
+        set: (n: unknown) => {
+          const next = { ...v, [key]: n };
+          if (!frozen && (next.justification !== 'J_LEFT' || next.spaceAfter !== 0)) Object.assign(v, next);
+        },
+      });
+    }
+    return { text, v };
+  }
+  const align = (text: unknown, justification: string) =>
+    runTool(registerModifyObject, { uuid: 't', properties: { justification }, coordinate_system: 'document' }, { findItem: () => text });
+
+  it('中央揃えだけの段落も left に戻す', async () => {
+    const { text, v } = makeAlignedText('J_CENTER', 0);
+    const r = await align(text, 'left');
+    expect(r.success).toBe(true);
+    expect(r.verified.justification).toBe('left');
+    expect(v).toEqual({ justification: 'J_LEFT', spaceAfter: 0.01 });
+  });
+
+  it('既に段落後のアキがあれば、その値を変えない', async () => {
+    const { text, v } = makeAlignedText('J_CENTER', 6);
+    expect((await align(text, 'left')).success).toBe(true);
+    expect(v).toEqual({ justification: 'J_LEFT', spaceAfter: 6 });
+  });
+
+  it('中央・右揃えではアキに触らない', async () => {
+    const { text, v } = makeAlignedText('J_LEFT', 0);
+    expect((await align(text, 'right')).success).toBe(true);
+    expect(v).toEqual({ justification: 'J_RIGHT', spaceAfter: 0 });
+  });
+
+  it('それでも反映されなければ失敗にする', async () => {
+    const { text } = makeAlignedText('J_CENTER', 0, true);
+    const r = await align(text, 'left');
+    expect(r.success).toBe(false);
+    expect(r.failed[0].property).toBe('justification');
+  });
+});
+
 describe('modify_object fill/stroke on containers', () => {
   it('paints every descendant path/text of a group instead of the group itself', async () => {
     const p1 = makePath(rgb(10, 20, 30));

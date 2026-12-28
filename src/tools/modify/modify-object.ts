@@ -259,7 +259,24 @@ if (preflight) {
       if (props.justification) {
         try {
           var justMap = { left: Justification.LEFT, center: Justification.CENTER, right: Justification.RIGHT };
-          item.textRange.paragraphAttributes.justification = justMap[props.justification];
+          var wantJust = justMap[props.justification];
+          item.textRange.paragraphAttributes.justification = wantJust;
+          // Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+          // 中央揃えだけを設定した段落を left に戻すとこれに当たる。見た目に影響しない 0.01pt を段落後のアキに
+          // 入れると既定値でない属性が残り、left が通る（この場合アキは必ず既定値の 0 なので、上書きしても失うものはない）
+          var justParas = item.textRange.paragraphs;
+          var justStuck = 0;
+          for (var ji = 0; ji < justParas.length; ji++) {
+            var jpa;
+            // 空の段落は読めないことがある。書き込みは全体に済んでいるので飛ばす
+            try { jpa = justParas[ji].paragraphAttributes; if (jpa.justification === wantJust) continue; } catch (eJp) { continue; }
+            if (jpa.spaceAfter === 0) {
+              jpa.spaceAfter = 0.01;
+              jpa.justification = wantJust;
+            }
+            if (justParas[ji].paragraphAttributes.justification !== wantJust) justStuck++;
+          }
+          if (justStuck > 0) throw new Error(justStuck + " paragraph(s) did not take the requested alignment");
         } catch(e) { failed.push({ property: "justification", message: e.message }); }
       }
 
