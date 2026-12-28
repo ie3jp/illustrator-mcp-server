@@ -330,3 +330,10 @@ function applyJustification(tf, name) {
   tf.textRange.paragraphAttributes.justification = map[name];
 }
 `;
+
+export const TEXT_CONTENTS_JSX = `
+// 改行を Illustrator の段落区切り（CR）にそろえる。MCP の引数で "\\\\n" が 2 文字のまま届くことがあるので、それも改行として扱う
+function toTextContents(s) {
+  return String(s).replace(/\\\\n/g, "\\n").replace(/\\r\\n?/g, "\\n").replace(/\\n/g, "\\r");
+}
+`;
