@@ -227,7 +227,7 @@ describe('create_text_frame (T11-5, B, C)', () => {
   });
 
   it('インド系文字を含むときだけ、自動で optyca コンポーザーに切り替える（issue #72）', async () => {
-    for (const contents of ['વિકાસ', 'हिन्दी', 'বাংলা', 'தமிழ்', 'Bal Melo – બાળ મેળો']) {
+    for (const contents of ['વિકાસ', 'हिन्दी', 'বাংলা', 'தமிழ்', 'Hello – ગુજરાતી']) {
       const doc = makeDoc();
       const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents }, makeApp(doc));
       expect(r.composer).toBe('optyca');
