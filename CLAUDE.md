@@ -39,9 +39,16 @@
 
 - 括弧なしの三項演算子の連鎖（`a ? x : b ? y : z`）を誤評価する → 必ず括弧で囲む
   （`test/unit/jsx-nested-ternary.test.ts` が検出）
-- `PageItem.uuid` は保存・再オープンで変わる → 永続 ID は note 方式
-  （`"<UUID> <メモ>::ai-mcp:key=value"`）。`duplicate()` は note を継承するので複製後は
-  `reassignUUIDDeep`
+- 永続 ID は `PageItem.tags` に持つ（`aiMcpId`。累積回転角度は `aiMcpRot`）。**note には書かない**:
+  LaTeX2AI などが自分のデータを置いていて、先頭に足すと壊れる（#84）。1.14.0 以前が note に書いた ID は今も読む
+  - `duplicate()` はタグも note も継承するので、複製後は `reassignUUIDDeep`
+  - `PageItem.uuid` は ID に使えない。`"728"` のような連番で、別文書と衝突し、開き直すと別のアイテムを指しうる。
+    `getPageItemFromUuid` はどの文書から呼んでもアクティブな文書を引く（30.8.1 で実測）
+  - タグ名にハイフンは使えない（`MNGT` の例外になり、名前のないタグが残る）
+  - タグの無いアイテムへの `tags.getByName` は例外で遅い（1000 個で約 0.5 秒。`length` を回せば 2ms）
+  - タグを書くと文書は未保存の状態になる（note と同じ。読み取りツールでも起きる）
+- `PlacedItem.embed()` は、画像なら RasterItem、ベクターの PDF なら GroupItem になり、note は消える
+- オプションなしの `saveAs` はリンク画像を埋め込まず、直前の `embedLinkedFiles = true` も引き継がない（実測）
 - `textRanges` を回しながら属性を書くと範囲が結合して無効化され MRAP になる → 全体に一度で
   設定するか、属性ごとにパスを分ける。**書いた直後の同じ参照から別の属性を読まない**
 - `MRAP` は `PARM`（parameter）の逆順表示（`1346458189 = 0x5041524D`）。意味は「引数が不正」で、

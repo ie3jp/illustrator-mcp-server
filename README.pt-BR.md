@@ -554,7 +554,7 @@ Uma arte de paisagem geométrica abstrata — criada inteiramente pelo Claude, s
 | Incorporação de fontes | O modo de incorporação (full/subset) não pode ser controlado diretamente — use PDF presets |
 | Variações de tamanho | Apenas escala proporcional — o texto pode precisar de ajuste manual posteriormente |
 | Fallback de glifos em texto SVG | O Illustrator não faz fallback glifo a glifo entre as fontes de uma lista `font-family`. Se a primeira família estiver instalada mas não tiver um glifo, o `import_svg_as_editable` descarta esse caractere silenciosamente e ainda assim informa sucesso. Use uma única `font-family` por elemento de texto e escolha uma que contenha os glifos necessários. Uma família *não instalada* é substituída e não é afetada; o `preflight_check` cobre esse outro caso |
-| Notas de objetos | As ferramentas identificam objetos por um UUID armazenado na nota de cada objeto (painel Atributos). Uma nota escrita por você é mantida — o UUID é adicionado antes dela |
+| IDs de objetos | As ferramentas identificam objetos por um UUID armazenado em uma tag oculta de cada objeto, portanto até as de somente leitura podem marcar o documento como modificado. As notas (painel Atributos) não são alteradas; até a v1.14.0 o UUID ficava na nota, e esses IDs continuam funcionando |
 
 ---
 

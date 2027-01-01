@@ -40,8 +40,10 @@ import {
   makeLayer,
   makeTextFrame,
   mrapOnRead,
-  rejectWrites,
   runToolJsx,
+  fakeTags,
+  rejectTagWrites,
+  tagValue,
 } from './helpers/fake-illustrator.js';
 
 type ToolHandler = (params: Record<string, unknown>) => Promise<unknown>;
@@ -337,9 +339,9 @@ describe('create_gradient (A)', () => {
 describe('duplicate_objects (T11-3, T11-9, E)', () => {
   function cloneTree(item: Fake): Fake {
     if (item.typename === 'GroupItem') {
-      return makeGroup(item.pageItems.map(cloneTree), { note: item.note });
+      return makeGroup(item.pageItems.map(cloneTree), { note: item.note, tags: fakeTags(item.tags) });
     }
-    return makeItem(item.typename, { note: item.note, geometricBounds: [...item.geometricBounds] });
+    return makeItem(item.typename, { note: item.note, tags: fakeTags(item.tags), geometricBounds: [...item.geometricBounds] });
   }
 
   function makeDuplicable(item: Fake, layer: Fake) {
@@ -358,24 +360,26 @@ describe('duplicate_objects (T11-3, T11-9, E)', () => {
     const r = await runTool(registerDuplicateObjects, { uuids: [UUID_A] }, makeApp(doc));
     expect(r.success).toBe(true);
     const copy = layer.pageItems[1];
-    expect(copy.note).not.toBe(UUID_A);
-    expect(copy.note.slice(0, 36)).toBe(r.items[0].newUuid);
-    expect(copy.pageItems[0].note).not.toContain(UUID_B);
+    expect(r.items[0].newUuid).not.toBe(UUID_A);
+    expect(tagValue(copy)).toBe(r.items[0].newUuid);
+    expect(tagValue(copy.pageItems[0])).toBeTruthy();
+    expect(tagValue(copy.pageItems[0])).not.toBe(UUID_B);
     expect(copy.pageItems[0].note.endsWith(' designer memo')).toBe(true);
+    expect(tagValue(copy.pageItems[1])).toBeUndefined();
     expect(copy.pageItems[1].note).toBe('plain memo without uuid');
     // 元は変わらない
     expect(group.note).toBe(UUID_A);
     expect(child1.note).toBe(`${UUID_B} designer memo`);
   });
 
-  it('warns when a child of the copy could not get a new UUID (note not writable)', async () => {
+  it('warns when a child of the copy could not get a new UUID (tag not writable)', async () => {
     const doc = makeDoc();
     const layer = doc.layers[0];
     const child = makeItem('PathItem', { name: 'locked-child', note: UUID_B });
     const group = makeGroup([child], { note: UUID_A });
     group.duplicate = () => {
       const copy = layer.addItem(cloneTree(group));
-      rejectWrites(copy.pageItems[0], 'note');
+      rejectTagWrites(copy.pageItems[0]);
       copy.pageItems[0].name = 'locked-child';
       return copy;
     };
