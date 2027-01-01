@@ -136,10 +136,31 @@ beforeEach(() => {
 
 // ---------------------------------------------------------------------------
 
+/** ディスク上にファイルがあり、メニューの「保存」で saved になる .ai 文書 */
+function makeSavableAi(file: { exists?: boolean; readonly?: boolean } = {}) {
+  const doc = {
+    name: 'work.ai',
+    fullName: { fsName: '/docs/work.ai' },
+    saved: false,
+    save: vi.fn(),
+    close: vi.fn(),
+  };
+  const app = { documents: { length: 1 }, activeDocument: doc };
+  class File {
+    exists = file.exists ?? true;
+    readonly = file.readonly ?? false;
+    constructor(public fsName: string) {}
+  }
+  const executeMenuCommandSafe = vi.fn(() => {
+    doc.saved = true;
+  });
+  return { app, doc, File, executeMenuCommandSafe };
+}
+
 describe('close_document: 未保存の変更を黙って破棄しない', () => {
-  function makeApp(saved: boolean) {
+  function makeApp(saved: boolean, name = 'work.ai') {
     const close = vi.fn();
-    return { app: { documents: { length: 1 }, activeDocument: { name: 'work.ai', saved, close } }, close };
+    return { app: { documents: { length: 1 }, activeDocument: { name, saved, close } }, close };
   }
 
   it('save を省略すると parse 後も undefined のまま（false に既定しない）', () => {
@@ -168,12 +189,31 @@ describe('close_document: 未保存の変更を黙って破棄しない', () => 
     expect(result.discardedChanges).toBe(true);
   });
 
-  it('save: true なら保存して閉じる', async () => {
+  it('save: true なら .ai はメニューの「保存」で保存してから閉じる（close に保存させると ICC が外れる）', async () => {
     const { code, params } = await captureJsx(registerCloseDocument, 'close_document', { save: true });
-    const { app, close } = makeApp(false);
-    const result = runJsx(code, params, { app });
-    expect(close).toHaveBeenCalledWith('SAVE');
+    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: true });
+    const { app, doc, File, executeMenuCommandSafe } = makeSavableAi();
+    const result = runJsx(code, params, { app, File, executeMenuCommandSafe });
+    expect(executeMenuCommandSafe).toHaveBeenCalledWith('save');
+    expect(doc.close).toHaveBeenCalledWith('DONOTSAVE');
+    expect(result.success).toBe(true);
     expect(result.discardedChanges).toBe(false);
+  });
+
+  it('save: true で保存できなければ閉じない', async () => {
+    const { code, params } = await captureJsx(registerCloseDocument, 'close_document', { save: true });
+    const { app, doc, File } = makeSavableAi();
+    const result = runJsx(code, params, { app, File, executeMenuCommandSafe: vi.fn() });
+    expect(result.error).toBe(true);
+    expect(String(result.message)).toContain('NOT closed');
+    expect(doc.close).not.toHaveBeenCalled();
+  });
+
+  it('save: true でも .ai 以外はこれまでどおり close に保存させる', async () => {
+    const { code, params } = await captureJsx(registerCloseDocument, 'close_document', { save: true });
+    const { app, close } = makeApp(false, 'work.pdf');
+    runJsx(code, params, { app });
+    expect(close).toHaveBeenCalledWith('SAVE');
   });
 
   it('変更がなければ save 省略でも閉じる', async () => {
@@ -859,6 +899,52 @@ describe('manage_layers', () => {
 // ---------------------------------------------------------------------------
 
 describe('save_document', () => {
+  class IllustratorSaveOptions {
+    embedICCProfile = false;
+  }
+
+  it('save は Document.save() を使わず、メニューの「保存」を前面で実行する（save() は ICC などの設定を失う）', async () => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {});
+    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: true });
+    const { app, doc, File, executeMenuCommandSafe } = makeSavableAi();
+    const result = runJsx(code, params, { app, File, executeMenuCommandSafe });
+    expect(executeMenuCommandSafe).toHaveBeenCalledWith('save');
+    expect(doc.save).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true, mode: 'save' });
+  });
+
+  it.each([
+    ['ファイルが無い', { exists: false }, 'no file on disk'],
+    ['読み取り専用', { readonly: true }, 'read-only'],
+  ])('save: %s ならメニューを実行せずエラー（パネルが開いて止まるため）', async (_label, file, message) => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {});
+    const { app, File, executeMenuCommandSafe } = makeSavableAi(file);
+    const result = runJsx(code, params, { app, File, executeMenuCommandSafe });
+    expect(result.error).toBe(true);
+    expect(String(result.message)).toContain(message);
+    expect(executeMenuCommandSafe).not.toHaveBeenCalled();
+  });
+
+  it('save: 実行後も未保存のままなら成功と報告しない', async () => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {});
+    const { app, File } = makeSavableAi();
+    const result = runJsx(code, params, { app, File, executeMenuCommandSafe: vi.fn() });
+    expect(result.error).toBe(true);
+    expect(result.success).toBeUndefined();
+  });
+
+  it.each([
+    ['/docs/new.ai', true],
+    ['/docs/new', true],
+    ['/docs/new.pdf', false],
+  ])('save_as %s: ICC の埋め込み指定は %s', async (path, embeds) => {
+    const { code, params } = await captureJsx(registerSaveDocument, 'save_document', { mode: 'save_as', path });
+    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: false });
+    const saveAs = vi.fn();
+    runJsx(code, params, { app: { activeDocument: { saveAs } }, IllustratorSaveOptions, File: makeFile([]) });
+    expect(saveAs.mock.calls[0][1]?.embedICCProfile ?? false).toBe(embeds);
+  });
+
   function makeFile(existing: string[], parentExists = true) {
     return class FakeFile {
       fsName: string;
@@ -880,7 +966,7 @@ describe('save_document', () => {
     });
     const saveAs = vi.fn();
     const app = { activeDocument: { saveAs } };
-    const result = runJsx(code, params, { app, File: makeFile([], false) });
+    const result = runJsx(code, params, { app, IllustratorSaveOptions, File: makeFile([], false) });
     expect(result.error).toBe(true);
     expect(result.message).toContain('Output directory does not exist: /no-such-dir-for-test');
     expect(saveAs).not.toHaveBeenCalled();
@@ -893,7 +979,7 @@ describe('save_document', () => {
     });
     const saveAs = vi.fn();
     const app = { activeDocument: { saveAs } };
-    const result = runJsx(code, params, { app, File: makeFile([]) });
+    const result = runJsx(code, params, { app, IllustratorSaveOptions, File: makeFile([]) });
     expect(saveAs).toHaveBeenCalled();
     expect(result.success).toBe(true);
     expect(result.overwritten).toBe(false);
@@ -911,7 +997,7 @@ describe('save_document', () => {
     });
     const saveAs = vi.fn();
     const app = { activeDocument: { saveAs } };
-    const result = runJsx(code, params, { app, File: makeFile(['/no-such-dir-for-test/existing.ai']) });
+    const result = runJsx(code, params, { app, IllustratorSaveOptions, File: makeFile(['/no-such-dir-for-test/existing.ai']) });
     expect(result.error).toBe(true);
     expect(result.fileExists).toBe(true);
     expect(saveAs).not.toHaveBeenCalled();
@@ -925,7 +1011,7 @@ describe('save_document', () => {
     });
     const saveAs = vi.fn();
     const app = { activeDocument: { saveAs } };
-    const result = runJsx(code, params, { app, File: makeFile(['/no-such-dir-for-test/existing.ai']) });
+    const result = runJsx(code, params, { app, IllustratorSaveOptions, File: makeFile(['/no-such-dir-for-test/existing.ai']) });
     expect(saveAs).toHaveBeenCalled();
     expect(result.success).toBe(true);
     expect(result.overwritten).toBe(true);

@@ -3,13 +3,14 @@ import { z } from 'zod';
 import { executeJsx } from '../../executor/jsx-runner.js';
 import { formatToolResult } from '../tool-executor.js';
 import { invalidateAutoDetectCache } from '../session.js';
-import { DESTRUCTIVE_ANNOTATIONS, coerceBoolean } from './shared.js';
+import { DESTRUCTIVE_ANNOTATIONS, SAVE_IN_PLACE_JSX, coerceBoolean } from './shared.js';
 
 /**
  * close_document — アクティブドキュメントを閉じる
  * @see https://ai-scripting.docsforadobe.dev/jsobjref/Document/ — Document.close(saveOptions)
  */
 const jsxCode = `
+${SAVE_IN_PLACE_JSX}
 try {
   var verErr = checkIllustratorVersion();
   if (verErr) {
@@ -38,13 +39,25 @@ try {
         });
       } else {
         var saveOpt = save ? SaveOptions.SAVECHANGES : SaveOptions.DONOTSAVECHANGES;
-        doc.close(saveOpt);
-        writeResultFile(RESULT_PATH, {
-          success: true,
-          document: docName,
-          saved: save,
-          discardedChanges: (!save && hadUnsavedChanges)
-        });
+        var saveError = null;
+        if (save && isAiDocument(doc)) {
+          // 保存は元の設定を引き継ぐ方法で済ませ、close には保存させない
+          if (hadUnsavedChanges) saveError = saveAiInPlace(doc);
+          saveOpt = SaveOptions.DONOTSAVECHANGES;
+        }
+        if (saveError) {
+          saveError.document = docName;
+          saveError.message = saveError.message + " The document was NOT closed.";
+          writeResultFile(RESULT_PATH, saveError);
+        } else {
+          doc.close(saveOpt);
+          writeResultFile(RESULT_PATH, {
+            success: true,
+            document: docName,
+            saved: save,
+            discardedChanges: (!save && hadUnsavedChanges)
+          });
+        }
       }
     }
   }
@@ -69,7 +82,7 @@ export function register(server: McpServer): void {
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async (params) => {
-      const result = await executeJsx(jsxCode, params);
+      const result = await executeJsx(jsxCode, params, { activate: params.save === true });
       invalidateAutoDetectCache();
       return formatToolResult(result);
     },
