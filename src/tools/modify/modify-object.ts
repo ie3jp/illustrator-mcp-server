@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeToolJsx } from '../tool-executor.js';
 import { coordinateSystemSchema } from '../session.js';
-import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
+import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, TEXT_CONTENTS_JSX, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
 
 /**
  * modify_object — オブジェクトのプロパティ変更
@@ -24,6 +24,7 @@ if (preflight) {
     var coordSystem = params.coordinate_system || "artboard-web";
     ${COLOR_HELPERS_JSX}
     ${FONT_HELPERS_JSX}
+    ${TEXT_CONTENTS_JSX}
 
     function applyFillToTarget(t, colorObj) {
       if (t.typename === "TextFrame") {
@@ -221,7 +222,7 @@ if (preflight) {
       }
 
       if (typeof props.contents === "string") {
-        try { item.contents = props.contents.split(String.fromCharCode(10)).join(String.fromCharCode(13)); }
+        try { item.contents = toTextContents(props.contents); }
         catch(e) { failed.push({ property: "contents", message: e.message }); }
       }
 
@@ -345,7 +346,7 @@ export function register(server: McpServer): void {
             name: z.string().optional().describe('Object name'),
             hidden: z.boolean().optional().describe('Hide (true) or show (false) the object without deleting it'),
             locked: z.boolean().optional().describe('Lock (true) or unlock (false) the object. Unlock is applied before other changes, lock after them'),
-            contents: z.string().optional().describe('Text contents (for text frames)'),
+            contents: z.string().optional().describe('Text contents (for text frames). Use \\n for line breaks'),
             font_name: z.string().optional().describe('Exact font name for text frames, as listed by list_fonts (the \'name\' field, e.g. PostScript name \'HelveticaNeue-Bold\'). If not found, nothing is modified and an error with font_candidates is returned'),
             font_size: z.number().optional().describe('Font size (for text frames)'),
             tracking: z
