@@ -290,7 +290,9 @@ if (preflight) {
           for (var ji = 0; ji < justCount; ji++) {
             for (var jTry = 0; jTry < 2; jTry++) {
               try {
-                if (!fixJust(ji)) justStuck++;
+                // ExtendScript は if (!f()) の f の中で起きた例外を、囲む try で捕まえられない（2026 / 30.8.3 で実測）。変数で受ける
+                var justOk = fixJust(ji);
+                if (!justOk) justStuck++;
                 break;
               } catch (eJf) {
                 if (!isIllustratorInternalError(eJf)) throw eJf;

@@ -39,6 +39,8 @@
 
 - 括弧なしの三項演算子の連鎖（`a ? x : b ? y : z`）を誤評価する → 必ず括弧で囲む
   （`test/unit/jsx-nested-ternary.test.ts` が検出）
+- `if (!f())` の形で呼んだ `f` の中で例外が起きると、囲んでいる `try` で正しく捕まえられない（30.8.3 で実測。catch の後に
+  `if` の中身が実行されたり、外側の catch まで抜けたりする）→ 戻り値を変数で受けてから判定する。Node の単体テストでは再現しない
 - 永続 ID は `PageItem.tags` に持つ（`aiMcpId`。累積回転角度は `aiMcpRot`）。**note には書かない**:
   LaTeX2AI などが自分のデータを置いていて、先頭に足すと壊れる（#84）。1.14.0 以前が note に書いた ID は今も読む
   - `duplicate()` はタグも note も継承するので、複製後は `reassignUUIDDeep`
