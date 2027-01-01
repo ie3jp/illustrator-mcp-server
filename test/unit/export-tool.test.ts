@@ -48,6 +48,15 @@ function makeFileClass(fs: FakeFs) {
     fsName: string;
     constructor(path: string) { this.fsName = path; }
     get exists() { return fs.has(this.fsName); }
+    remove() { return fs.delete(this.fsName); }
+    rename(name: string) {
+      const to = `${this.fsName.substring(0, this.fsName.lastIndexOf('/'))}/${name}`;
+      if (!fs.has(this.fsName) || fs.has(to)) return false;
+      fs.set(to, fs.get(this.fsName)!);
+      fs.delete(this.fsName);
+      this.fsName = to;
+      return true;
+    }
     get modified() { return fs.has(this.fsName) ? new Date(fs.get(this.fsName)!) : null; }
     get parent() {
       const dir = this.fsName.substring(0, this.fsName.lastIndexOf('/'));
@@ -128,6 +137,11 @@ class FakeDoc {
     let path = file.fsName;
     if (this.appendExtension && !/\.[^./]+$/.test(path)) {
       path += ({ SVG: '.svg', PNG24: '.png', JPEG: '.jpg' } as Record<string, string>)[type];
+    }
+    // 実機と同じく、PNG / JPG はファイル名の空白を "-" に置き換えて保存する
+    if (type !== 'SVG') {
+      const cut = path.lastIndexOf('/') + 1;
+      path = path.substring(0, cut) + path.substring(cut).replace(/ /g, '-');
     }
     this.exports.push({ path, type, opts });
     this.fs.set(path, Date.now());
@@ -425,6 +439,55 @@ describe('export JSX (fake Illustrator)', () => {
     });
     expect(allowed.result.success).toBe(true);
     expect(doc.exports).toHaveLength(1);
+  });
+
+  it.each(['png', 'jpg'])('空白を含む %s のファイル名でも、指定した名前で書き出す', async (format) => {
+    const code = await captureJsxCode();
+    const { fs, doc } = setup();
+    // Illustrator に直接渡すと上書きされてしまう、置き換え後の名前の既存ファイル
+    fs.set(`/my out/a-b.${format}`, 1);
+
+    const { result } = runExportJsx(code, {
+      params: { target: 'artboard:0', format, output_path: `/my out/a b.${format}` },
+      doc, fs,
+    });
+    expect(result.success).toBe(true);
+    expect(result.output_path).toBe(`/my out/a b.${format}`);
+    expect([...fs.keys()].sort()).toEqual([`/my out/a b.${format}`, `/my out/a-b.${format}`]); // 一時ファイルを残さない
+    expect(fs.get(`/my out/a-b.${format}`)).toBe(1);
+  });
+
+  it('空白を含むファイル名でも overwrite の指定に従う', async () => {
+    const code = await captureJsxCode();
+    const { fs, doc } = setup();
+    fs.set('/out/a b.png', 1);
+    const params = { target: 'artboard:0', format: 'png', output_path: '/out/a b.png' };
+
+    const denied = runExportJsx(code, { params, doc, fs });
+    expect(denied.result.existing_files).toEqual(['/out/a b.png']);
+    expect(fs.get('/out/a b.png')).toBe(1);
+
+    const allowed = runExportJsx(code, { params: { ...params, overwrite: true }, doc, fs });
+    expect(allowed.result.success).toBe(true);
+    expect([...fs.keys()]).toEqual(['/out/a b.png']);
+    expect(fs.get('/out/a b.png')).toBeGreaterThan(1);
+  });
+
+  it('空白を含む名前の artboard:all とオブジェクト書き出しも、指定した名前になる', async () => {
+    const code = await captureJsxCode();
+    const { fs, doc, target } = setup();
+    const batch = runExportJsx(code, {
+      params: { target: 'artboard:all', format: 'png', output_path: '/out/my set.png' },
+      doc, fs,
+    });
+    expect(batch.result.files).toEqual(['/out/my set_1-Artboard-1.png']);
+
+    const item = runExportJsx(code, {
+      params: { target: 'uuid-1', format: 'png', output_path: '/out/my item.png' },
+      doc, fs, uuidMap: { 'uuid-1': target },
+    });
+    expect(item.result.output_path).toBe('/out/my item.png');
+    expect([...fs.keys()].sort()).toEqual(['/out/my item.png', '/out/my set_1-Artboard-1.png']);
   });
 
   it('自動生成パスは batch の派生ファイルとも衝突しない名前を選ぶ', async () => {
