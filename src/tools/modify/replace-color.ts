@@ -74,7 +74,7 @@ if (preflight) {
       failedCount++;
       if (failed.length >= MAX_FAILED_LISTED) return;
       var info = { uuid: null, type: "", name: "", layer: "", attribute: attribute, message: reason };
-      try { info.uuid = extractUUIDFromNote(item.note) || null; } catch(e1) {}
+      try { info.uuid = getItemUUID(item) || null; } catch(e1) {}
       try { info.type = getItemType(item); } catch(e2) {}
       try { info.name = item.name || ""; } catch(e3) {}
       try { info.layer = getParentLayerName(item); } catch(e4) {}

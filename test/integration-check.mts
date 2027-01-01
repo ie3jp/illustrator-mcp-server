@@ -154,7 +154,7 @@ if (preflight) {
       function search(items) {
         for (var i = 0; i < items.length; i++) {
           var item = items[i];
-          try { if (item.note === uuid) return item; } catch(e) {}
+          try { if (getItemUUID(item) === uuid) return item; } catch(e) {}
           if (item.typename === "GroupItem") { var found = search(item.pageItems); if (found) return found; }
         }
         return null;

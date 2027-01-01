@@ -8,7 +8,7 @@ import {
   type PreflightRawResult,
   type PreflightEntry,
 } from '../../src/tools/utility/preflight-check.js';
-import { throwOnRead } from './helpers/fake-illustrator.js';
+import { fakeTags, tagValue, throwOnRead } from './helpers/fake-illustrator.js';
 
 // preflight_check の JSX を common.jsx と一緒にフェイク DOM 上で評価する（動的評価はテスト専用）
 const commonJsx = fs.readFileSync(
@@ -54,7 +54,7 @@ const rgb = () => ({ typename: 'RGBColor', red: 255, green: 0, blue: 0 });
 const noColor = () => ({ typename: 'NoColor' });
 
 function base(typename: string, extra: Fake = {}): Fake {
-  return { typename, name: '', note: '', opacity: 100, blendingMode: 0, ...extra };
+  return { typename, name: '', note: '', tags: fakeTags(), opacity: 100, blendingMode: 0, ...extra };
 }
 function pathItem(extra: Fake = {}): Fake {
   return base('PathItem', {
@@ -139,7 +139,7 @@ describe('preflight_check JSX: RGB detection', () => {
     const r = runPreflightJsx(makeDoc([compound]));
     const rgbResults = byCategory(r, 'rgb_in_cmyk');
     expect(rgbResults).toHaveLength(1);
-    expect(rgbResults[0].uuid).toBe((compound.note as string).substring(0, 36));
+    expect(rgbResults[0].uuid).toBe(tagValue(compound));
   });
 
   it('marks RGB check partial when contents cannot be inspected (symbols etc.)', () => {

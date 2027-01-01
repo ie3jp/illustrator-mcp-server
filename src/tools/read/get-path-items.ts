@@ -116,7 +116,7 @@ if (preflight) {
       try { if (item.clipping === true) info.clipping = true; } catch (e) {}
       try { info.opacity = item.opacity; } catch (e) {}
 
-      // Extract rotation from transformation matrix, fallback to note metadata
+      // Extract rotation from transformation matrix, fallback to the angle recorded by modify_object
       try {
         var m = item.matrix;
         if (m && typeof m.mValueA === "number") {
@@ -126,7 +126,7 @@ if (preflight) {
       } catch (e) {}
       if (info.transform.rotation === null) {
         try {
-          var notRot = getNoteMeta(item.note, "rot");
+          var notRot = getItemMeta(item, "rot");
           if (notRot) info.transform.rotation = parseFloat(notRot);
         } catch (e) {}
       }
