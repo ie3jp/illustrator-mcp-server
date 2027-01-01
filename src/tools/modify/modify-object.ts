@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeToolJsx } from '../tool-executor.js';
 import { coordinateSystemSchema } from '../session.js';
-import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, TEXT_CONTENTS_JSX, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
+import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, TEXT_CONTENTS_JSX, TEXT_RANGES_JSX, textRangesSchema, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
 
 /**
  * modify_object — オブジェクトのプロパティ変更
@@ -25,6 +25,7 @@ if (preflight) {
     ${COLOR_HELPERS_JSX}
     ${FONT_HELPERS_JSX}
     ${TEXT_CONTENTS_JSX}
+    ${TEXT_RANGES_JSX}
 
     function applyFillToTarget(t, colorObj) {
       if (t.typename === "TextFrame") {
@@ -129,10 +130,19 @@ if (preflight) {
     if (params.properties.font_name) {
       try { resolvedFont = app.textFonts.getByName(params.properties.font_name); } catch(eFont) { resolvedFont = null; }
     }
+    var newContents = (typeof params.properties.contents === "string") ? toTextContents(params.properties.contents) : null;
+    var rangePlan = null;
+    if (item && params.properties.text_ranges) {
+      rangePlan = (item.typename === "TextFrame")
+        ? planTextRanges(newContents !== null ? newContents : item.contents, params.properties.text_ranges)
+        : { error: { error: true, message: "text_ranges only applies to text frames (this is a " + getItemType(item) + "). Nothing was modified." } };
+    }
     if (!item) {
       writeResultFile(RESULT_PATH, { error: true, message: "No object found matching UUID: " + params.uuid });
     } else if (params.properties.font_name && !resolvedFont) {
       writeResultFile(RESULT_PATH, fontNotFoundResult(params.properties.font_name, true));
+    } else if (rangePlan && rangePlan.error) {
+      writeResultFile(RESULT_PATH, rangePlan.error);
     } else {
       var props = params.properties;
       var failed = [];
@@ -225,8 +235,8 @@ if (preflight) {
         catch(e) { failed.push({ property: "name", message: e.message }); }
       }
 
-      if (typeof props.contents === "string") {
-        try { item.contents = toTextContents(props.contents); }
+      if (newContents !== null) {
+        try { item.contents = newContents; }
         catch(e) { failed.push({ property: "contents", message: e.message }); }
       }
 
@@ -307,6 +317,12 @@ if (preflight) {
         } catch(e) { failed.push({ property: "justification", message: e.message }); }
       }
 
+      // 全体の文字属性に上書きされないよう、その後に適用する
+      var styledRanges = null;
+      if (rangePlan) {
+        styledRanges = applyTextRanges(item, item.contents, rangePlan.plan, failed, warnings);
+      }
+
       // locked=true は他の変更を全て終えてから最後に適用する
       if (props.locked === true) {
         try { item.locked = true; }
@@ -345,6 +361,7 @@ if (preflight) {
 
       var result = { success: failed.length === 0, uuid: params.uuid, coordinateSystem: coordSystem };
       if (failed.length > 0) result.failed = failed;
+      if (styledRanges) result.textRanges = styledRanges;
       if (warnings.length > 0) result.warnings = warnings;
       if (paintReport.fill || paintReport.stroke) result.painted = paintReport;
       result.verified = verifiedState;
@@ -389,7 +406,8 @@ export function register(server: McpServer): void {
             name: z.string().optional().describe('Object name'),
             hidden: z.boolean().optional().describe('Hide (true) or show (false) the object without deleting it'),
             locked: z.boolean().optional().describe('Lock (true) or unlock (false) the object. Unlock is applied before other changes, lock after them'),
-            contents: z.string().optional().describe('Text contents (for text frames). Use \\n for line breaks'),
+            contents: z.string().optional().describe('Text contents (for text frames). Use \\n for line breaks. Replaces all text, so mixed styling inside the frame is lost; use text_ranges to style parts again'),
+            text_ranges: textRangesSchema,
             font_name: z.string().optional().describe('Exact font name for text frames, as listed by list_fonts (the \'name\' field, e.g. PostScript name \'HelveticaNeue-Bold\'). If not found, nothing is modified and an error with font_candidates is returned'),
             font_size: z.number().optional().describe('Font size (for text frames)'),
             tracking: z

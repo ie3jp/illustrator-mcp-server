@@ -338,6 +338,140 @@ function toTextContents(s) {
 }
 `;
 
+export const textRangesSchema = z
+  .array(
+    z
+      .object({
+        match: z.string().min(1).describe('Exact text to style, e.g. one word. Case-sensitive. Must exist in the frame (in the new contents, if contents is also given)'),
+        occurrence: z.number().int().min(1).optional().describe('Which occurrence to style (1 = first). Omit to style every occurrence'),
+        fill: colorSchema.describe('Text color'),
+        font_name: z.string().optional().describe('Exact font name as listed by list_fonts, e.g. the bold version of the current font'),
+        font_size: z.number().positive().optional().describe('Font size in pt'),
+        tracking: z.number().min(-1000).max(10000).optional().describe('Letter spacing in 1/1000 em'),
+        baseline_shift: z.number().optional().describe('Baseline shift in pt (positive = up)'),
+        underline: z.boolean().optional().describe('Underline on or off'),
+      })
+      .refine((r) => Object.keys(r).some((k) => k !== 'match' && k !== 'occurrence' && r[k as keyof typeof r] !== undefined), {
+        message: 'Give at least one style (fill, font_name, font_size, tracking, baseline_shift or underline)',
+      }),
+  )
+  .min(1)
+  .optional()
+  .describe(
+    'Style only part of the text in a text frame, e.g. one word in another color or in bold. Applied in order, after contents and the whole-frame text properties. If a match or font is not found, nothing is modified. Setting contents again later resets the text to a single style.',
+  );
+
+/** COLOR_HELPERS_JSX / TEXT_CONTENTS_JSX と common.jsx に依存する */
+export const TEXT_RANGES_JSX = `
+// match の開始位置（重なりなし）。occurrence は 1 始まりで、省略時はすべて
+function findTextRanges(text, match, occurrence) {
+  var all = [];
+  var at = text.indexOf(match);
+  while (at >= 0) {
+    all.push(at);
+    at = text.indexOf(match, at + match.length);
+  }
+  if (typeof occurrence !== "number") return all;
+  return occurrence <= all.length ? [all[occurrence - 1]] : [];
+}
+
+// 直前の文字に付くインド系文字の記号（母音記号・ハラント・アヌスヴァーラなど）か。
+// U+0900-0DFF の各ブロックは 128 文字ごとに同じ並びなので、ブロック内の位置で見る
+function isIndicMark(ch) {
+  var c = ch ? ch.charCodeAt(0) : 0;
+  if (c < 0x0900 || c > 0x0DFF) return false;
+  var o = c % 128;
+  return o <= 3 || o === 0x3C || (o >= 0x3E && o <= 0x4D) || o === 0x62 || o === 0x63;
+}
+
+// 範囲の端が、つながった 1 文字の途中にあるか
+function splitsIndicCluster(text, start, length) {
+  var end = start + length;
+  function cut(i) {
+    if (i <= 0 || i >= text.length) return false;
+    return isIndicMark(text.charAt(i)) || (text.charCodeAt(i - 1) >= 0x0900 && text.charCodeAt(i - 1) <= 0x0DFF &&
+      text.charCodeAt(i - 1) % 128 === 0x4D && text.charCodeAt(i) >= 0x0900 && text.charCodeAt(i) <= 0x0DFF);
+  }
+  return cut(start) || cut(end);
+}
+
+// 変更前にすべての match とフォントを確かめる。問題があれば { error } 、なければ { plan }
+function planTextRanges(text, specs) {
+  var plan = [];
+  for (var i = 0; i < specs.length; i++) {
+    var match = toTextContents(specs[i].match);
+    var starts = findTextRanges(text, match, specs[i].occurrence);
+    if (starts.length === 0) {
+      var total = findTextRanges(text, match).length;
+      return { error: {
+        error: true,
+        message: "text_ranges[" + i + "]: " + (total > 0
+          ? "'" + specs[i].match + "' occurs only " + total + " time(s), not " + specs[i].occurrence
+          : "'" + specs[i].match + "' was not found in the text") + ". Nothing was modified.",
+        contents: text
+      } };
+    }
+    var font = null;
+    if (specs[i].font_name) {
+      try { font = app.textFonts.getByName(specs[i].font_name); } catch(e) { font = null; }
+      if (!font) return { error: fontNotFoundResult(specs[i].font_name, true) };
+    }
+    plan.push({ spec: specs[i], match: match, starts: starts, font: font });
+  }
+  return { plan: plan };
+}
+
+function textRangeAt(tf, start, length) {
+  var r = tf.textRange.characters[start];
+  r.length = length;
+  return r;
+}
+
+// 範囲ごとに適用して読み返す。戻り値は範囲ごとの件数
+function applyTextRanges(tf, text, plan, failed, warnings) {
+  var report = [];
+  for (var i = 0; i < plan.length; i++) {
+    var p = plan[i];
+    var styled = 0;
+    var split = false;
+    var problem = "";
+    for (var k = 0; k < p.starts.length; k++) {
+      try {
+        var r = textRangeAt(tf, p.starts[k], p.match.length);
+        if (r.contents !== p.match) throw new Error("the text at that position is not the requested text");
+        var ca = r.characterAttributes;
+        if (p.font) ca.textFont = p.font;
+        if (typeof p.spec.font_size === "number") ca.size = p.spec.font_size;
+        if (typeof p.spec.fill !== "undefined") ca.fillColor = createColor(p.spec.fill);
+        if (typeof p.spec.tracking === "number") ca.tracking = p.spec.tracking;
+        if (typeof p.spec.baseline_shift === "number") ca.baselineShift = p.spec.baseline_shift;
+        if (typeof p.spec.underline === "boolean") ca.underline = p.spec.underline;
+
+        var bad = readTextWhole(tf, function() {
+          var back = textRangeAt(tf, p.starts[k], p.match.length).characterAttributes;
+          if (p.font && back.textFont.name !== p.font.name) return "font_name";
+          if (typeof p.spec.font_size === "number" && Math.abs(back.size - p.spec.font_size) > 0.01) return "font_size";
+          if (typeof p.spec.fill !== "undefined" && paintMatches(colorToObject(back.fillColor), p.spec.fill) === false) return "fill";
+          if (typeof p.spec.tracking === "number" && Math.abs(back.tracking - p.spec.tracking) > 0.01) return "tracking";
+          if (typeof p.spec.baseline_shift === "number" && Math.abs(back.baselineShift - p.spec.baseline_shift) > 0.01) return "baseline_shift";
+          if (typeof p.spec.underline === "boolean" && back.underline !== p.spec.underline) return "underline";
+          return "";
+        });
+        if (bad) throw new Error(bad + " did not take the requested value when read back");
+        styled++;
+        if (splitsIndicCluster(text, p.starts[k], p.match.length)) split = true;
+      } catch(e) {
+        problem = describeTextReadError(e);
+      }
+    }
+    if (problem) failed.push({ property: "text_ranges[" + i + "]", message: (p.starts.length - styled) + " of " + p.starts.length + " range(s) failed: " + problem });
+    if (split) warnings.push("text_ranges[" + i + "]: '" + p.spec.match + "' starts or ends inside a joined letter, so the style may cover more or less than asked. Use the whole word or syllable.");
+    report.push({ match: p.spec.match, styled: styled });
+  }
+  return report;
+}
+`;
+
 /**
  * 開いている .ai の上書き保存（save_document の save と close_document の save: true で共用）。
  *
