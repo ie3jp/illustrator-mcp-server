@@ -32,7 +32,7 @@ const READ = [
 // 足すだけ、または中身を変えずに配置だけ変えるもの。
 // 画面表示だけを切り替える toggle_prepress_view もここ（トグルなので冪等ではない）
 const ADDITIVE = [
-  'align_objects', 'create_document', 'create_ellipse', 'create_line', 'create_path', 'create_path_text',
+  'replace_artboard', 'align_objects', 'create_document', 'create_ellipse', 'create_line', 'create_path', 'create_path_text',
   'create_rectangle', 'create_text_frame', 'duplicate_objects', 'import_svg_as_editable', 'move_to_layer',
   'open_document', 'place_color_chips', 'place_image', 'place_style_guide', 'resize_for_variation', 'set_z_order',
   'toggle_prepress_view',
@@ -44,7 +44,7 @@ const ADDITIVE_IDEMPOTENT = ['select_objects', 'set_illustrator_version', 'set_w
 // 消す・既存の値やファイルを上書きしうるもの
 const DESTRUCTIVE = [
   'apply_graphic_style', 'apply_text_style', 'close_document', 'convert_to_outlines',
-  'create_crop_marks', 'create_gradient', 'delete_objects', 'export', 'export_pdf', 'extract_design_tokens',
+  'create_crop_marks', 'create_gradient', 'delete_objects', 'export', 'export_pdf', 'extract_artboard', 'extract_design_tokens',
   'group_objects', 'manage_artboards', 'manage_datasets', 'manage_layers', 'manage_linked_images',
   'make_trap_stroke', 'manage_swatches', 'modify_object', 'place_symbol', 'replace_color', 'save_document',
   'undo', 'ungroup_objects',
