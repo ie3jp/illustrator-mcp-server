@@ -446,6 +446,7 @@ Pre-built workflow templates available in the Claude Desktop prompt picker.
 |---|---|
 | `preflight_check` | Pre-press check (RGB mixing, broken links, low resolution, white overprint, transparency+overprint interaction, PDF/X compliance, etc.). Reports which checks were complete or only partial (`coverage`) |
 | `check_text_consistency` | Text consistency check (placeholder detection, notation variation patterns, full text listing for LLM analysis) |
+| `check_text_fit` | Find text that is cut off, outside the artboard, or sticking out of the shape behind it |
 | `set_workflow` | Set workflow mode (web/print) to override auto-detected coordinate system |
 | `set_illustrator_version` | Choose which Illustrator version to use when several are installed |
 

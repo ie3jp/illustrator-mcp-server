@@ -28,6 +28,7 @@ import { register as registerGetOverprintInfo } from './read/get-overprint-info.
 import { register as registerGetSeparationInfo } from './read/get-separation-info.js';
 import { register as registerPreflightCheck } from './utility/preflight-check.js';
 import { register as registerCheckTextConsistency } from './utility/check-text-consistency.js';
+import { register as registerCheckTextFit } from './utility/check-text-fit.js';
 import { register as registerSetWorkflow } from './utility/set-workflow.js';
 import { register as registerSetIllustratorVersion } from './utility/set-illustrator-version.js';
 
@@ -107,6 +108,7 @@ export function registerAllTools(server: McpServer): void {
   registerGetSeparationInfo(server);
   registerPreflightCheck(server);
   registerCheckTextConsistency(server);
+  registerCheckTextFit(server);
   registerSetWorkflow(server);
   registerSetIllustratorVersion(server);
 

@@ -22,7 +22,7 @@ function collectAnnotations(): Record<string, Annotations> {
 }
 
 const READ = [
-  'check_contrast', 'check_text_consistency', 'convert_coordinate', 'find_objects', 'get_artboards', 'get_colors',
+  'check_contrast', 'check_text_consistency', 'check_text_fit', 'convert_coordinate', 'find_objects', 'get_artboards', 'get_colors',
   'get_document_info', 'get_document_structure', 'get_effects', 'get_groups', 'get_guidelines', 'get_images',
   'get_layers', 'get_overprint_info', 'get_path_items', 'get_selection', 'get_separation_info', 'get_symbols',
   'get_text_frame_detail', 'list_fonts', 'list_graphic_styles', 'list_text_frames', 'list_text_styles',
