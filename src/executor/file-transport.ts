@@ -37,9 +37,14 @@ export function createTempFiles(): TempFiles {
 /**
  * ES3 の ExtendScript は文字列リテラル内の生の U+2028 / U+2029 を行終端子とみなし
  * SyntaxError になる（実機確認済み。Word / PDF からのコピペで混入する）ため \u エスケープする。
+ * ZWNJ / ZWJ（U+200C / U+200D）は eval がエラーなしで取り除く（実機確認済み）。シンハラ文字などの
+ * 結合の指示が失われて字形が崩れるため、同じくエスケープする。
  */
 export function toJsxSafeJson(value: unknown): string {
-  return JSON.stringify(value).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  return JSON.stringify(value).replace(
+    /[\u200C\u200D\u2028\u2029]/g,
+    (c) => '\\u' + c.charCodeAt(0).toString(16),
+  );
 }
 
 export async function writeParams(paramsPath: string, params: unknown): Promise<void> {
