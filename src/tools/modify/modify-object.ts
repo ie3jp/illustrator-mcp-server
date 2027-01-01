@@ -8,7 +8,7 @@ import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, DESTRUC
  * modify_object — オブジェクトのプロパティ変更
  * @see https://ai-scripting.docsforadobe.dev/jsobjref/PageItem/ — position, width, height, opacity, locked, hidden, name
  *
- * rotation の累積角度は note メタデータ (::ai-mcp:rot=N) に記録するため、UI で直接回転するとずれる。
+ * rotation の累積角度はタグ (aiMcpRot) に記録するため、UI で直接回転するとずれる。
  *
  * グループ・複合パスの fill/stroke は UI と同様に配下の末端へ適用し、末端を読み返して検証する
  * （common.jsx の collectPaintLeaves / verifyPaintContainer）。
@@ -136,6 +136,12 @@ if (preflight) {
       var props = params.properties;
       var failed = [];
       var warnings = [];
+
+      function recordRotation(target, degrees) {
+        if (!setItemMeta(target, "rot", String(Math.round(degrees * 1000) / 1000))) {
+          warnings.push("rotation: rotated, but the angle could not be recorded; a later rotation_mode 'absolute' may be off");
+        }
+      }
       var abRect = (coordSystem === "artboard-web") ? getActiveArtboardRect() : null;
 
       // locked=false は他のプロパティ変更が弾かれないよう最初に適用する
@@ -196,20 +202,18 @@ if (preflight) {
         try {
           var rotMode = props.rotation_mode || "delta";
           if (rotMode === "absolute") {
-            // note メタデータから現在の累積回転角度を読み取り、差分を適用
-            var noteStr = item.note || "";
-            var currentDeg = parseFloat(getNoteMeta(noteStr, "rot")) || 0;
+            // 記録済みの値から現在の累積回転角度を読み取り、差分を適用
+            var currentDeg = parseFloat(getItemMeta(item, "rot")) || 0;
             var delta = props.rotation - currentDeg;
             if (Math.abs(delta) > 0.001) {
               item.rotate(delta);
             }
-            setNoteMeta(item, "rot", String(Math.round(props.rotation * 1000) / 1000));
+            recordRotation(item, props.rotation);
           } else {
             item.rotate(props.rotation);
             // delta 回転時も累積角度を更新
-            var noteStr2 = item.note || "";
-            var prevDeg = parseFloat(getNoteMeta(noteStr2, "rot")) || 0;
-            setNoteMeta(item, "rot", String(Math.round((prevDeg + props.rotation) * 1000) / 1000));
+            var prevDeg = parseFloat(getItemMeta(item, "rot")) || 0;
+            recordRotation(item, prevDeg + props.rotation);
           }
         }
         catch(e) { failed.push({ property: "rotation", message: e.message + " (line: " + (e.line || "?") + ")" }); }

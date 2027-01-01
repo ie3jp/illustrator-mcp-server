@@ -94,7 +94,7 @@ function runJsx(code: string, params: Record<string, unknown>, globals: Globals)
     findItemByUUID: () => null,
     verifyItem: (item: { uuid?: string }) => ({ uuid: item.uuid }),
     ensureUUID: () => 'group-uuid',
-    extractUUIDFromNote: (note: string) => (note && note.length >= 36 ? note.substring(0, 36) : ''),
+    getItemUUID: (item: { note?: string }) => (item.note && item.note.length >= 36 ? item.note.substring(0, 36) : ''),
     getParentLayerName: () => 'Layer 1',
     isItemEffectivelyLocked: (item: { locked?: boolean; parent?: unknown }) => {
       for (let o = item as { locked?: boolean; parent?: unknown; typename?: string } | undefined; o && o.typename !== 'Document'; o = o.parent as typeof o) {

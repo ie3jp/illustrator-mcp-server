@@ -276,7 +276,7 @@ async function runPhases(): Promise<void> {
   if (phaseEnabled(1)) {
     printPhase(1, 'T1 common helpers (note / UUID / z-order / visibility / bounds)');
     await withDoc('T1', { color_mode: 'rgb' }, async () => {
-      await t('user note survives read tools and modify_object (UUID is prepended, memo kept)', async () => {
+      await t('notes are left untouched by read tools and modify_object (memo and plugin XML)', async () => {
         fixtureJsx(`
           var r = F_rect(doc.activeLayer, 20, 20, 40, 40);
           r.name = "__t1_memo";
@@ -289,8 +289,44 @@ async function runPhases(): Promise<void> {
         const m = await call('modify_object', { uuid, properties: { opacity: 80, rotation: 10 } });
         assert(m.success === true, `modify_object failed: ${brief(m)}`);
         const note: string = fixtureJsx(`return F_item(${J(uuid)}).note;`);
-        assert(note.startsWith(`${uuid} designer memo: keep this`), `note should keep the memo after the UUID, got ${J(note)}`);
-        assert(note.includes('::ai-mcp:rot='), `rotation meta should be namespaced (::ai-mcp:rot=), got ${J(note)}`);
+        assert(note === 'designer memo: keep this', `note should be unchanged, got ${J(note)}`);
+        const rot: string = fixtureJsx(`return getItemMeta(F_item(${J(uuid)}), "rot");`);
+        assert(rot === '10', `rotation should be recorded in a tag, got ${J(rot)}`);
+      });
+
+      await t('plugin XML notes: untouched by read tools, and repaired when 1.14.0 or earlier prefixed them', async () => {
+        const xml = '<LaTeX2AI_item latex2ai_version="1.1.0"><latex cursor_position="1">$x$</latex></LaTeX2AI_item>';
+        const legacyId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+        fixtureJsx(`
+          var a = F_rect(doc.activeLayer, 20, 200, 20, 20); a.name = "__t1_xml"; a.note = ${J(xml)};
+          var b = F_rect(doc.activeLayer, 60, 200, 20, 20); b.name = "__t1_xml_old"; b.note = ${J(`${legacyId} ${xml}::ai-mcp:rot=30`)};
+          return true;`);
+        await call('get_document_structure', {});
+        const fresh = await findOne('__t1_xml');
+        const old = await findOne('__t1_xml_old');
+        assert(old.uuid === legacyId, `the old ID should be kept: ${brief(old)}`);
+        for (const uuid of [fresh.uuid, old.uuid]) {
+          const note: string = fixtureJsx(`return F_item(${J(uuid)}).note;`);
+          assert(note === xml, `note should be the plugin's XML: ${J(note)}`);
+        }
+        const rot: string = fixtureJsx(`return getItemMeta(F_item(${J(legacyId)}), "rot");`);
+        assert(rot === '30', `rotation should move to a tag: ${J(rot)}`);
+      });
+
+      await t('embedding a vector PDF returns the resulting group and warns that the note is lost', async () => {
+        const pdf = `${TMP}/embed-vector.pdf`;
+        const e = await call('export_pdf', { output_path: pdf, overwrite: true });
+        assert(e.success === true, `export_pdf failed: ${brief(e)}`);
+        const p = await call('place_image', { file_path: pdf, name: '__t1_pdf' });
+        fixtureJsx(`F_item(${J(p.uuid)}).note = "<plugin/>"; return true;`);
+        const r = await call('manage_linked_images', { uuid: p.uuid, action: 'embed' });
+        assert(r.success === true && r.type === 'group', `embed should return a group: ${brief(r)}`);
+        assert((r.warnings ?? []).some((w: string) => w.includes('note')), `should warn about the lost note: ${brief(r)}`);
+        assert((await findOne('__t1_pdf')).uuid === r.newUuid, 'name should be kept and newUuid should resolve');
+        const q = await call('place_image', { file_path: pdf, embed: true, name: '__t1_pdf2' });
+        assert(q.success === true && (await findOne('__t1_pdf2')).uuid === q.uuid, `place_image embed: ${brief(q)}`);
+        const d = await call('delete_objects', { uuids: [r.newUuid, q.uuid] });
+        assert(d.success === true, `cleanup failed: ${brief(d)}`);
       });
 
       let cpUuid = '';
@@ -326,13 +362,13 @@ async function runPhases(): Promise<void> {
         assert(f.count === 1 && f.objects[0].uuid === uuid, `find_objects should find the sublayer item: ${brief(f)}`);
       });
 
-      await t('duplicate UUID (copied note) → warnings on resolution', async () => {
+      await t('duplicate UUID (copied tag) → warnings on resolution', async () => {
         const uuid = await rect({ x: 500, y: 50, width: 30, height: 30, name: '__t1_dup_src' });
         const copyUuid: string = fixtureJsx(`
           var d = F_item(${J(uuid)}).duplicate();
           d.name = "__t1_dup_copy";
-          return extractUUIDFromNote(d.note);`);
-        assert(copyUuid === uuid, `precondition: duplicate() should inherit the note (got ${copyUuid})`);
+          return getItemUUID(d);`);
+        assert(copyUuid === uuid, `precondition: duplicate() should inherit the UUID (got ${copyUuid})`);
         const m = await call('modify_object', { uuid, properties: { opacity: 90 } });
         const warnings: string[] = m.warnings ?? [];
         assert(warnings.some((w) => w.includes('shared by 2')), `should warn that the UUID is shared: ${brief(m)}`);
@@ -1259,7 +1295,7 @@ async function runPhases(): Promise<void> {
         const g = await call('group_objects', { uuids: [a, b] });
         assert(g.success === true, `group_objects failed: ${brief(g)}`);
         // pageItems[0] が最前面
-        const order = fixtureJsx(`var g = F_item(${J(g.uuid)}); return [extractUUIDFromNote(g.pageItems[0].note), extractUUIDFromNote(g.pageItems[1].note)];`);
+        const order = fixtureJsx(`var g = F_item(${J(g.uuid)}); return [getItemUUID(g.pageItems[0]), getItemUUID(g.pageItems[1])];`);
         assert(order[0] === b && order[1] === a, `expected [b(top), a(bottom)], got ${J(order)}`);
 
         const content = await rect({ x: 300, y: 400, width: 60, height: 60, fill: { type: 'rgb', r: 0, g: 200, b: 0 } });
@@ -1271,7 +1307,7 @@ async function runPhases(): Promise<void> {
           var out = {};
           for (var i = 0; i < g.pageItems.length; i++) {
             var it = g.pageItems[i];
-            out[extractUUIDFromNote(it.note)] = { clipping: it.clipping === true, filled: it.filled };
+            out[getItemUUID(it)] = { clipping: it.clipping === true, filled: it.filled };
           }
           return out;`);
         assert(clip[mask.uuid]?.clipping === true, `mask (last UUID) should be the clip path: ${J(clip)}`);

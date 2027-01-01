@@ -205,7 +205,7 @@ if (preflight) {
         };
       }
     } else {
-      // UUID target（UUID は item.note に格納）
+      // UUID target
       targetType = "items";
       var targetItem = findItemByUUID(target);
       if (!targetItem) {
