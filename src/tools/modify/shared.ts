@@ -372,15 +372,34 @@ function applyParagraphSpacing(tf, before, after) {
   function differs(pa) {
     return (hasBefore && Math.abs(pa.spaceBefore - before) > 0.02) || (hasAfter && Math.abs(pa.spaceAfter - after) > 0.02);
   }
-  var stuck = 0;
-  var ranges = tf.textRange.paragraphs;
-  for (var i = 0; i < ranges.length; i++) {
+  // 参照は毎回 tf.textRange から取り直す。戻り値は、反映されているか
+  function fix(idx) {
     var pa;
-    // 空の段落は読めないことがある。書き込みは全体に済んでいるので飛ばす
-    try { pa = ranges[i].paragraphAttributes; if (!differs(pa)) continue; } catch (eRead) { continue; }
+    try {
+      pa = tf.textRange.paragraphs[idx].paragraphAttributes;
+      // ExtendScript は if (!f()) の f の中で起きた例外を、囲む try で捕まえられない（2026 / 30.8.3 で実測）。変数で受ける
+      var off = differs(pa);
+      if (!off) return true;
+    } catch (eRead) {
+      // 空の段落は読めない。書き込みは全体に済んでいるので飛ばす。
+      // 内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+      if (isIllustratorInternalError(eRead)) throw eRead;
+      return true;
+    }
     pa.spaceAfter = 0.01;
     if (hasBefore) pa.spaceBefore = before;
-    if (differs(ranges[i].paragraphAttributes)) stuck++;
+    off = differs(tf.textRange.paragraphs[idx].paragraphAttributes);
+    return !off;
+  }
+  var count = tf.textRange.paragraphs.length;
+  var stuck = 0;
+  for (var i = 0; i < count; i++) {
+    var ok;
+    try { ok = fix(i); } catch (eFix) {
+      if (!isIllustratorInternalError(eFix)) throw eFix;
+      ok = fix(i);
+    }
+    if (!ok) stuck++;
   }
   if (stuck > 0) throw new Error(stuck + " paragraph(s) did not take the requested spacing");
 }

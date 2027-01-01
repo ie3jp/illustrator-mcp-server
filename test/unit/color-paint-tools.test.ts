@@ -182,6 +182,20 @@ describe('modify_object の破線・描画モード・段落のアキ', () => {
     expect(r.verified.paragraphSpacing).toEqual({ before: 0, after: 0.01 });
   });
 
+  it('段落の読み取りが内部エラーなら一度だけ読み直し、だめなら失敗にする', async () => {
+    const once = makeSpacedText(5, 9);
+    const attrs = once.text.textRange.paragraphAttributes;
+    once.text.textRange.paragraphs = [{ paragraphAttributes: attrs }];
+    mrapOnRead((once.text.textRange.paragraphs as object[])[0], 'paragraphAttributes', 1);
+    await run(once.text, { space_before: 0, space_after: 0 });
+    expect(once.v).toEqual({ spaceBefore: 0, spaceAfter: 0.01 });
+
+    const always = makeSpacedText(5, 9);
+    always.text.textRange.paragraphs = [mrapOnRead({ paragraphAttributes: always.text.textRange.paragraphAttributes }, 'paragraphAttributes')];
+    const r = await run(always.text, { space_before: 0, space_after: 0 });
+    expect(r.failed.map((f: Result) => f.property)).toContain('paragraph_spacing');
+  });
+
   it('片方だけの指定では、もう片方を変えない', async () => {
     const { text, v } = makeSpacedText(5, 9);
     expect((await run(text, { space_after: 0 })).success).toBe(true);
