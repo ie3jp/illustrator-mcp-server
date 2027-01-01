@@ -2268,6 +2268,46 @@ create visually appealing and effective compositions.
     await callTool(client, 'close_document', { save: false });
   });
 
+  // --- 保存でカラープロファイルが外れないこと（外れても開き直すまで分からない） ---
+
+  for (const colorMode of ['rgb', 'cmyk']) {
+    await test(`save_as / save / close(save: true) keep the color profile (${colorMode})`, async () => {
+      const savePath = `${TMP_DIR}/e2e-icc-${colorMode}.ai`;
+      const profileOf = async () => ((await callTool(client, 'get_document_info')) as any).colorProfile as string;
+      const addRect = () => callTool(client, 'create_rectangle', { x: 10, y: 10, width: 20, height: 20 });
+      const reopen = async () => {
+        const opened = await callTool(client, 'open_document', { path: savePath }) as any;
+        assert(opened.success === true, 'open_document should succeed: ' + JSON.stringify(opened));
+      };
+      await callTool(client, 'create_document', { width: 100, height: 100, color_mode: colorMode });
+      const original = await profileOf();
+      assert(original !== '', 'new document should have a color profile');
+      await addRect();
+      const savedAs = await callTool(client, 'save_document', { mode: 'save_as', path: savePath, overwrite: true }) as any;
+      assert(savedAs.success === true, 'save_as should succeed: ' + JSON.stringify(savedAs));
+      await callTool(client, 'close_document', { save: false });
+
+      await reopen();
+      assert((await profileOf()) === original, 'save_as should keep the profile');
+      await addRect();
+      const saved = await callTool(client, 'save_document', { mode: 'save' }) as any;
+      assert(saved.success === true, 'save should succeed: ' + JSON.stringify(saved));
+      await callTool(client, 'close_document', { save: false });
+
+      await reopen();
+      assert((await profileOf()) === original, 'save should keep the profile');
+      await addRect();
+      const closed = await callTool(client, 'close_document', { save: true }) as any;
+      assert(closed.success === true, 'close with save should succeed: ' + JSON.stringify(closed));
+
+      await reopen();
+      assert((await profileOf()) === original, 'close_document save: true should keep the profile');
+      const items = await callTool(client, 'get_path_items') as any;
+      assert(items.count === 3, 'all three edits should be saved: ' + items.count);
+      await callTool(client, 'close_document', { save: false });
+    });
+  }
+
   await test('cleanup temp files', async () => {
     rmSync(TMP_DIR, { recursive: true, force: true });
   });

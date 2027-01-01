@@ -465,3 +465,25 @@ describe('layer walks include sublayers', () => {
     expect(JSON.stringify(result)).toContain('in-sub');
   });
 });
+
+// ─── 読み取りツールは note を変えない（#84） ─────────────────────
+
+describe('read tools leave third-party data in notes untouched', () => {
+  const XML = '<LaTeX2AI_item latex2ai_version="1.1.0"><latex cursor_position="1">$x$</latex></LaTeX2AI_item>';
+
+  it.each(['get-document-structure', 'get-images', 'get-layers', 'find-objects', 'get-selection', 'get-path-items', 'get-effects'])('%s', (tool) => {
+    const item = fakeItem(tool === 'get-path-items' ? 'PathItem' : 'PlacedItem', [0, 0, 10, -10], {
+      note: XML,
+      file: { name: 'a.pdf', fsName: '/a.pdf', exists: true },
+    });
+    const doc = fakeDoc({
+      selection: [item], placedItems: [item], rasterItems: [], pathItems: [item], pageItems: [item],
+      layers: [fakeLayer('L', [item])],
+    });
+    const result = runToolJsx(loadToolJsx(`read/${tool}.ts`), doc, { include_items: true, coordinate_system: 'artboard-web' });
+    expect(result.error).toBeUndefined();
+    expect(item.note).toBe(XML);
+    // 空振りでないこと（実際に ID を付けた）
+    expect(JSON.stringify(result)).toContain(item.tags[0].value);
+  });
+});
