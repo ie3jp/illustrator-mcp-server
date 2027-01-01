@@ -274,7 +274,7 @@ describe('activation is confined to menu-command tools', () => {
 
   it('前面化する旧文面が残っていない（前面化するツールは新しい文面で説明する）', () => {
     const offenders = collectTsFiles(SRC_TOOLS_DIR)
-      .filter((file) => /Illustrator will be activated/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /Illustrator (will be activated|is brought to the foreground)/.test(readFileSync(file, 'utf8')))
       .map(toolPath)
       .sort();
     // メニューコマンドを使うツールは、前面化することを従来と同じ文面で説明する
