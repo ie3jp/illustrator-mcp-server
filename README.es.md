@@ -554,7 +554,7 @@ Una obra de paisaje geométrico abstracto — creada íntegramente por Claude, s
 | Incrustación de fuentes | El modo de incrustación (full/subset) no se puede controlar directamente — usa presets de PDF |
 | Variaciones de tamaño | Solo escalado proporcional — es posible que el texto requiera ajuste manual después |
 | Sustitución de glifos en texto SVG | Illustrator no recurre glifo a glifo a la siguiente fuente de una lista `font-family`. Si la primera familia está instalada pero no contiene un glifo, `import_svg_as_editable` descarta ese carácter sin avisar y aun así informa éxito. Usa una sola `font-family` por elemento de texto y elige una que contenga los glifos que necesitas. Una familia *no instalada* se sustituye y no se ve afectada; `preflight_check` cubre ese otro caso |
-| Notas de objetos | Las herramientas identifican los objetos mediante un UUID guardado en la nota de cada objeto (panel Atributos). Si escribiste una nota, se conserva: el UUID se añade delante |
+| ID de objetos | Las herramientas identifican los objetos mediante un UUID guardado en una etiqueta oculta de cada objeto, por lo que incluso las de solo lectura pueden marcar el documento como modificado. Las notas (panel Atributos) no se tocan; hasta la v1.14.0 el UUID se guardaba en la nota, y esos ID siguen funcionando |
 
 ---
 

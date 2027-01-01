@@ -39,9 +39,22 @@
 
 - 括弧なしの三項演算子の連鎖（`a ? x : b ? y : z`）を誤評価する → 必ず括弧で囲む
   （`test/unit/jsx-nested-ternary.test.ts` が検出）
-- `PageItem.uuid` は保存・再オープンで変わる → 永続 ID は note 方式
-  （`"<UUID> <メモ>::ai-mcp:key=value"`）。`duplicate()` は note を継承するので複製後は
-  `reassignUUIDDeep`
+- 永続 ID は `PageItem.tags` に持つ（`aiMcpId`。累積回転角度は `aiMcpRot`）。**note には書かない**:
+  LaTeX2AI などが自分のデータを置いていて、先頭に足すと壊れる（#84）。1.14.0 以前が note に書いた ID は今も読む
+  - `duplicate()` はタグも note も継承するので、複製後は `reassignUUIDDeep`
+  - `PageItem.uuid` は ID に使えない。`"728"` のような連番で、別文書と衝突し、開き直すと別のアイテムを指しうる。
+    `getPageItemFromUuid` はどの文書から呼んでもアクティブな文書を引く（30.8.1 で実測）
+  - タグ名にハイフンは使えない（`MNGT` の例外になり、名前のないタグが残る）
+  - タグの無いアイテムへの `tags.getByName` は例外で遅い（1000 個で約 0.5 秒。`length` を回せば 2ms）
+  - タグを書くと文書は未保存の状態になる（note と同じ。読み取りツールでも起きる）
+- `PlacedItem.embed()` は、画像なら RasterItem、ベクターの PDF なら GroupItem になり、note は消える
+- **`.ai` の上書き保存に `Document.save()` を使わない**（30.8.1 で実測）。元の保存設定を引き継がず、
+  カラープロファイルの埋め込みが外れ、旧バージョン形式は現行形式に変わり、PDF 互換なし・非圧縮の設定も失われる。
+  保存直後の `colorProfileName` は元の値のままで、開き直すまで気づけない。メニューの `save` は設定を引き継ぐので
+  `saveAiInPlace`（modify/shared.ts）を使う。`save` は背面・非表示でも動くので前面化は要らない（実測）。`saveAs` も `embedICCProfile = true` を指定しないと外れる（既定は false）
+- `exportFile` の SVG で `artboardRange` を指定しないと、作業中の文書が SVG に切り替わって保存済み扱いになり、
+  以後の保存は元の .ai に入らない（実測）。export ツールは必ず範囲を付けるか、一時文書で書き出している
+- オプションなしの `saveAs` はリンク画像を埋め込まず、直前の `embedLinkedFiles = true` も引き継がない（実測）
 - `textRanges` を回しながら属性を書くと範囲が結合して無効化され MRAP になる → 全体に一度で
   設定するか、属性ごとにパスを分ける。**書いた直後の同じ参照から別の属性を読まない**
 - `MRAP` は `PARM`（parameter）の逆順表示（`1346458189 = 0x5041524D`）。意味は「引数が不正」で、
@@ -88,7 +101,7 @@
   起動時に一度だけ切る方式にしないのは、ユーザーの手作業中の警告まで消えるため。
   ツールごとに設定しなくてよい。e2e の fixture やプローブなど `buildJsx` を通らない JSX には効かない
 - `saveAs` に `IllustratorSaveOptions` を渡しても停止は防げない（単独で試して確認）
-- `activate: true` を指定するのは `executeMenuCommand` を使うツールだけ（前面でないと失敗する）。
+- `activate: true` を指定するのは `executeMenuCommand` を使うツールだけ（前面でないと失敗する。例外は `save` で、背面でも動く）。
   テキストを書くツールは上の対策で背面でも止まらない（2026 / 30.8.3 の背面で、ポイント文字・エリア内文字・
   パス上文字・contents の書き換え・apply_dataset・import_csv を確認）
 - `saveAs` の保存先フォルダが無いと、`DONTDISPLAYALERTS` でも「別名で保存」パネルが開いて止まる。

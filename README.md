@@ -556,7 +556,7 @@ An abstract geometric landscape artwork — created entirely by Claude, with no 
 | Font embedding | Embedding mode (full/subset) cannot be controlled directly — use PDF presets |
 | Size variations | Proportional scaling only — text may need manual adjustment afterward |
 | SVG text glyph fallback | Illustrator does not fall back per glyph across a `font-family` list. If the first family is installed but lacks a glyph, `import_svg_as_editable` drops that character silently and still reports success. Use one font-family per text element and choose one that contains the glyphs you need. An *uninstalled* family is substituted instead and is unaffected; `preflight_check` covers that separate case |
-| Object notes | Tools identify objects by a UUID stored in each object's note (Attributes panel). A note you wrote yourself is kept — the UUID is added in front of it |
+| Object IDs | Tools identify objects by a UUID stored in a hidden tag on each object, so even read-only tools can mark the document as modified. Object notes (Attributes panel) are left alone; v1.14.0 and earlier stored the UUID in the note, and those IDs still work |
 
 ---
 
