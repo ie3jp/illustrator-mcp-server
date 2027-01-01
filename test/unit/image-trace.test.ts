@@ -14,9 +14,6 @@ import { z } from 'zod';
 import { register as registerTrace } from '../../src/tools/modify/image-trace.js';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const common = readFileSync(new URL('../../src/jsx/helpers/common.jsx', import.meta.url), 'utf8');
-const noteHelpers = common.slice(common.indexOf('function _findNoteMetaTag'), common.indexOf('// note へ書き込み'));
-const nsLine = common.match(/^var NOTE_META_NAMESPACE.*$/m)![0];
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 async function prepare(register: (s: Any) => void, args: Any) {
@@ -34,7 +31,6 @@ function context(app: Any, items: Record<string, Any>, out: Any): Any {
     isItemEffectivelyLocked: (i: Any) => i.locked === true,
     isItemEffectivelyVisible: (i: Any) => i.hidden !== true,
     ensureUUID: (i: Any) => (i.uuid ??= 'new-uuid'), verifyItemDefault: () => ({}),
-    extractUUIDFromNote: (n: string) => (/^[0-9a-f-]{36}/.test(n) ? n.slice(0, 36) : null),
     ElementPlacement: { PLACEBEFORE: 'before', PLACEATEND: 'end' },
     BlendModes: { NORMAL: 'normal' }, DocumentColorSpace: { CMYK: 'cmyk', RGB: 'rgb' },
     SaveOptions: { DONOTSAVECHANGES: 'no' },
@@ -43,7 +39,7 @@ function context(app: Any, items: Record<string, Any>, out: Any): Any {
 async function run(register: (s: Any) => void, args: Any, items: Record<string, Any>, app: Any) {
   await prepare(register, args);
   const out: Any = {};
-  vm.runInNewContext(`${nsLine}\n${noteHelpers}\n${captured.code}`, context(app, items, out));
+  vm.runInNewContext(captured.code, context(app, items, out));
   return out.result;
 }
 
