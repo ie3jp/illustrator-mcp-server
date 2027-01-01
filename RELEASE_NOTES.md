@@ -1,8 +1,23 @@
-### 新機能 / New Features
+### 改善 / Improvements
 
-- 新しい版が出ていると、最初のツール応答で知らせ、入れ方（.mcpb・npx・Claude Code プラグイン）ごとの更新方法を案内します。起動時に npm へ最新の版番号を 1 回だけ問い合わせます（個人データやドキュメントのデータは送りません）。環境変数 `ILLUSTRATOR_MCP_NO_UPDATE_CHECK=1` で無効にできます / When a newer version is out, the first tool response now says so and explains how to update for your install method (.mcpb, npx or the Claude Code plugin). The server asks the npm registry for the latest version number once per start (no personal or document data is sent). Set `ILLUSTRATOR_MCP_NO_UPDATE_CHECK=1` to turn it off
+- オブジェクトの ID を、「属性」パネルのメモではなく、画面に出ないタグに保存するようにしました。これまでに付いた ID はそのまま使えます。この版で新しく付いた ID は、1.14.0 以前では読めません / Object IDs are now stored in a hidden tag instead of the object's note (Attributes panel). IDs assigned by earlier versions keep working, but IDs assigned by this version cannot be read by 1.14.0 or earlier
+
+### バグ修正 / Bug Fixes
+
+- ドキュメントを読み取るだけで、他のプラグインがオブジェクトのメモに保存したデータ（LaTeX2AI の数式など）が壊れる問題を直しました。1.14.0 以前で壊れたメモも、この版のツールがそのオブジェクトを読み取ると元の内容に戻ります。戻ったあとはドキュメントを保存してください / Fixed data that other plugins keep in object notes (such as LaTeX2AI equations) being corrupted just by reading a document. Notes already damaged by 1.14.0 or earlier are restored when a tool in this version reads the object; save the document afterwards to keep the repair（@GLY2024 さんの報告）
+- `.ai` を保存すると、カラープロファイルの埋め込みが外れる問題を直しました。上書き保存では、旧バージョン形式や PDF 互換の有無などの保存設定も保たれます。**1.14.0 以前で保存したファイルは、プロファイルが外れている可能性があります。** 保存し直しても戻らないので、開いて「編集」>「プロファイルの指定」で確認し、必要なら指定し直してください / Fixed saving an `.ai` file dropping its embedded color profile. Saving in place now also keeps the file's own settings, such as a legacy format or PDF compatibility. **Files saved with 1.14.0 or earlier may have lost their profile.** Saving again does not bring it back, so open them, check Edit > Assign Profile, and reassign the profile if needed
+- macOS で Illustrator が背面にあると、保存・閉じる・テキスト作成などが止まり、時間切れになる問題を直しました。ツールの実行中だけ Illustrator の警告ダイアログを表示しないようにし、終わると元の設定に戻します / Fixed saving, closing and creating text hanging until they timed out on macOS while Illustrator was in the background. Illustrator's alert dialogs are turned off only while a tool runs, then put back to your setting（@zzy123-web さんの報告）
+- `save_document` の別名保存で、保存先のフォルダが無いと「別名で保存」パネルが開いて止まる問題を直しました。保存せずにエラーを返します / Fixed `save_document` (save as) opening the Save As panel and hanging when the destination folder does not exist. It now returns an error without saving
+- PNG / JPG のファイル名に空白があると、空白が `-` に変わって保存され、失敗と報告されたり、別のファイルを上書きしたりする問題を直しました / Fixed PNG / JPG exports with spaces in the file name being saved with `-` instead, which was reported as a failure and could overwrite another file（@ruchirguitar さんのコントリビューション）
+- `modify_object` でテキストを書き換えると、改行のつもりの `\n` がそのまま文字として入ることがある問題を直しました / Fixed `modify_object` sometimes putting a visible `\n` in the text instead of a line break（@ruchirguitar さんのコントリビューション）
+- リンクした PDF を埋め込むと、成功しているのにエラーになる問題を直しました（`manage_linked_images`・`place_image`）。PDF は編集できるパスと文字のグループになります。埋め込みでメモが失われたときは警告します / Fixed embedding a linked PDF being reported as an error even though it worked (`manage_linked_images`, `place_image`). The PDF becomes a group of editable paths and text, and you get a warning if the object's note was lost（@GLY2024 さんの報告）
 
 ### ドキュメント / Docs
 
-- README の npx の手順を `npx -y illustrator-mcp-server@latest` に変えました。これまでの `npx illustrator-mcp-server` は、npx が最初に取得した版を使い続けるため更新されていませんでした。手動で設定している方は、設定の `args` を書き換えて再起動してください / The npx instructions in the README now use `npx -y illustrator-mcp-server@latest`. The previous `npx illustrator-mcp-server` kept reusing whichever version npx had cached first, so it never updated. If you set the server up manually, change `args` in your config and restart
-- プライバシーポリシーに、上記の更新確認の通信について追記しました / The privacy policy now describes the update check above
+- README とプライバシーポリシーの、オブジェクトの ID の保存場所の説明を更新しました / Updated the README and privacy policy to describe where object IDs are stored
+
+### Special Thanks
+
+- @GLY2024 — #84 の詳細な不具合報告と原因の調査 / for the detailed report and root-cause analysis in #84
+- @zzy123-web — #66 の不具合報告 / for reporting #66
+- @ruchirguitar — ファイル名の空白と改行の修正 PR（#71・#76） / for the file name and line break fixes (#71, #76)
