@@ -205,54 +205,21 @@ describe('DOM tool activation', () => {
     expect(calls[0][2]?.activate ?? false).toBe(false);
   });
 
-  // テキスト作成は背面だと 1 API あたり 240 秒待たされる（実測 2026-11:
-  // 背面 480014 / 480040 / 480009 ms、前面 0〜2 ms）。前面化は速度のために必要
-  it('create_text_frame は前面化を要求する（背面だと 480 秒かかる）', async () => {
-    await captureToolHandler(registerCreateTextFrame)({ x: 10, y: 20, contents: 'Test' });
-    const calls = [...mockExecuteJsx.mock.calls, ...mockExecuteJsxHeavy.mock.calls];
-    expect(calls).toHaveLength(1);
-    expect(calls[0][2]?.activate).toBe(true);
-  });
-
-  // modify_object は contents を書くときだけ前面化する（位置や色の変更では奪わない）
-  it('modify_object は contents 指定時だけ前面化する', async () => {
-    const handler = captureToolHandler(registerModifyObject);
-    await handler({ uuid: 'test', properties: { position: { x: 10, y: 20 } } });
-    let calls = [...mockExecuteJsx.mock.calls, ...mockExecuteJsxHeavy.mock.calls];
-    expect(calls[0][2]?.activate).toBe(false);
-
-    vi.clearAllMocks();
-    mockExecuteJsx.mockResolvedValue({ success: true });
-    mockExecuteJsxHeavy.mockResolvedValue({ success: true });
-    await handler({ uuid: 'test', properties: { contents: 'new text' } });
-    calls = [...mockExecuteJsx.mock.calls, ...mockExecuteJsxHeavy.mock.calls];
-    expect(calls[0][2]?.activate).toBe(true);
-  });
-
-  // allowlist（単語の有無）では activate: false への書き換えを検出できない。
-  // 前面化が必要なツールは、ハンドラが実際に activate: true を渡すことを 1 本ずつ検証する
+  // テキストを書くツールは以前、背面で 1 API あたり 240 秒待たされるため前面化していた。
+  // buildJsx の DONTDISPLAYALERTS で止まらなくなったので、前面化しない（issue #66 / PR #67）
   it.each([
     ['create_text_frame', registerCreateTextFrame, { x: 10, y: 20, contents: 'T' }],
-    ['create_path_text', registerCreatePathText, { uuid: 'u', contents: 'T' }],
+    ['create_path_text', registerCreatePathText, { path_uuid: 'u', contents: 'T' }],
+    ['modify_object (contents)', registerModifyObject, { uuid: 'u', properties: { contents: 'T' } }],
     ['place_color_chips', registerPlaceColorChips, {}],
     ['place_style_guide', registerPlaceStyleGuide, {}],
-  ])('%s は前面化を要求する（背面だとテキスト API が 240 秒待つ）', async (_name, register, params) => {
+    ['manage_datasets (import_csv)', registerManageDatasets, { action: 'import_csv', file_path: '/tmp/x.csv' }],
+    ['manage_datasets (apply_dataset)', registerManageDatasets, { action: 'apply_dataset', dataset_name: 'd' }],
+  ])('%s は前面化を要求しない', async (_name, register, params) => {
     await captureToolHandler(register)(params as Record<string, unknown>);
     const calls = [...mockExecuteJsx.mock.calls, ...mockExecuteJsxHeavy.mock.calls];
     expect(calls).toHaveLength(1);
-    expect(calls[0][2]?.activate).toBe(true);
-  });
-
-  // 条件付きのものは、対象 action と非対象 action の両方を押さえる
-  it.each([
-    ['import_csv', true],
-    ['apply_dataset', true],
-    ['list_variables', false],
-    ['export', false],
-  ])('manage_datasets は action=%s のとき activate=%s', async (action, expected) => {
-    await captureToolHandler(registerManageDatasets)({ action, file_path: '/tmp/x.csv', dataset_name: 'd' });
-    const calls = [...mockExecuteJsx.mock.calls, ...mockExecuteJsxHeavy.mock.calls];
-    expect(calls[0][2]?.activate ?? false).toBe(expected);
+    expect(calls[0][2]?.activate ?? false).toBe(false);
   });
 
   it('crop marks still request activation', async () => {
@@ -291,17 +258,9 @@ describe('activation is confined to menu-command tools', () => {
       .filter((file) => /\bactivate\b/.test(readFileSync(file, 'utf8')))
       .map(toolPath)
       .sort();
-    // 前面化するのは (1) executeMenuCommand を使うツール (2) テキストフレームを作る、
-    // または contents を代入するツール。後者は背面だと 1 API あたり 240 秒待たされる（実測）
     expect(offenders).toEqual([
       'export/export-pdf.ts',
       'modify/create-crop-marks.ts',
-      'modify/create-path-text.ts',
-      'modify/create-text-frame.ts',
-      'modify/manage-datasets.ts',
-      'modify/modify-object.ts',
-      'modify/place-color-chips.ts',
-      'modify/place-style-guide.ts',
       // メニューコマンドを使うため前面でないと失敗する
       'modify/toggle-prepress-view.ts',
       'tool-executor.ts',
@@ -315,7 +274,7 @@ describe('activation is confined to menu-command tools', () => {
 
   it('前面化する旧文面が残っていない（前面化するツールは新しい文面で説明する）', () => {
     const offenders = collectTsFiles(SRC_TOOLS_DIR)
-      .filter((file) => /Illustrator will be activated/.test(readFileSync(file, 'utf8')))
+      .filter((file) => /Illustrator (will be activated|is brought to the foreground)/.test(readFileSync(file, 'utf8')))
       .map(toolPath)
       .sort();
     // メニューコマンドを使うツールは、前面化することを従来と同じ文面で説明する
@@ -324,13 +283,5 @@ describe('activation is confined to menu-command tools', () => {
       'modify/create-crop-marks.ts',
       'modify/toggle-prepress-view.ts',
     ]);
-  });
-
-  // 前面化するツールは、なぜ前面化するのかを説明文に書く（利用者が驚かないため）
-  it('テキスト作成ツールは前面化することを説明文に書いている', () => {
-    for (const f of ['modify/create-text-frame.ts', 'modify/create-path-text.ts']) {
-      const src = readFileSync(join(SRC_TOOLS_DIR, f), 'utf8');
-      expect(src).toContain('brought to the foreground');
-    }
   });
 });
