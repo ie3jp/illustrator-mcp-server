@@ -60,28 +60,13 @@ if (preflight) {
         placed.name = params.name;
       }
 
-      // Embed if requested — embed() transforms PlacedItem into RasterItem
       var resultItem = placed;
       if (params.embed === true) {
-        // Mark with a temporary tag before embed so we can find the resulting RasterItem
-        var tag = "__place_image_embed_" + (new Date()).getTime();
-        placed.name = tag;
-        placed.embed();
-        // After embed(), 'placed' is no longer valid. Find the RasterItem by name.
-        var foundEmbedded = false;
-        for (var ri = 0; ri < doc.rasterItems.length; ri++) {
-          if (doc.rasterItems[ri].name === tag) {
-            resultItem = doc.rasterItems[ri];
-            foundEmbedded = true;
-            break;
-          }
-        }
-        if (!foundEmbedded) {
-          writeResultFile(RESULT_PATH, { error: true, message: "embed() succeeded but resulting RasterItem could not be found" });
+        resultItem = embedPlacedItem(doc, placed, params.name);
+        if (!resultItem) {
+          writeResultFile(RESULT_PATH, { error: true, message: "The image was embedded, but the resulting object could not be found" });
           return;
         }
-        // タグ名をクリア（ユーザー指定名があれば復元、なければ空文字に）
-        resultItem.name = params.name || "";
       }
 
       var uuid = ensureUUID(resultItem);
@@ -123,7 +108,7 @@ export function register(server: McpServer): void {
           .boolean()
           .optional()
           .default(false)
-          .describe('Embed the image instead of linking (default: false)'),
+          .describe('Embed the image instead of linking (default: false). A vector PDF becomes a group of editable paths and text'),
         layer_name: z.string().optional().describe('Target layer name'),
         name: z.string().optional().describe('Object name'),
         coordinate_system: coordinateSystemSchema,

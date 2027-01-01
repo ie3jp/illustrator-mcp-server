@@ -554,7 +554,7 @@ Une œuvre abstraite de paysage géométrique — créée entièrement par Claud
 | Incorporation de polices | Le mode d'incorporation (complet/sous-ensemble) ne peut pas être contrôlé directement — utilisez des préréglages PDF |
 | Déclinaisons de taille | Mise à l'échelle proportionnelle uniquement — le texte peut nécessiter un ajustement manuel ensuite |
 | Substitution de glyphes dans le texte SVG | Illustrator ne bascule pas glyphe par glyphe vers la police suivante d'une liste `font-family`. Si la première famille est installée mais ne contient pas un glyphe, `import_svg_as_editable` supprime ce caractère sans avertissement et signale tout de même un succès. Utilisez une seule `font-family` par élément de texte et choisissez-en une qui contient les glyphes nécessaires. Une famille *non installée* est remplacée et n'est pas concernée ; `preflight_check` couvre ce cas distinct |
-| Notes des objets | Les outils identifient les objets par un UUID stocké dans la note de chaque objet (panneau Options d'objet). Une note que vous avez écrite est conservée — l'UUID est ajouté devant |
+| ID des objets | Les outils identifient les objets par un UUID stocké dans une balise invisible de chaque objet ; même les outils en lecture seule peuvent donc marquer le document comme modifié. Les notes (panneau Options d'objet) ne sont pas touchées ; jusqu'à la v1.14.0, l'UUID était stocké dans la note, et ces ID restent valables |
 
 ---
 
