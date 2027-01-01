@@ -15,9 +15,6 @@ import { z } from 'zod';
 import { register as registerPathfinder } from '../../src/tools/modify/pathfinder.js';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
-const common = readFileSync(new URL('../../src/jsx/helpers/common.jsx', import.meta.url), 'utf8');
-const noteHelpers = common.slice(common.indexOf('function _findNoteMetaTag'), common.indexOf('// note へ書き込み'));
-const nsLine = common.match(/^var NOTE_META_NAMESPACE.*$/m)![0];
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 
@@ -33,11 +30,10 @@ async function run(register: (s: Any) => void, args: Any, items: Record<string, 
     findItemByUUID: (u: string) => items[u] ?? null,
     isItemEffectivelyLocked: (i: Any) => i.locked === true,
     ensureUUID: (i: Any) => (i.uuid ??= 'new-uuid'), verifyItemDefault: () => ({}),
-    extractUUIDFromNote: (n: string) => (/^[0-9a-f-]{36}/.test(n) ? n.slice(0, 36) : null),
     executeMenuCommandSafe: (c: string) => app.executeMenuCommand(c),
     ElementPlacement: { PLACEATBEGINNING: 'begin', PLACEBEFORE: 'before', PLACEATEND: 'end' },
   };
-  vm.runInNewContext(`${nsLine}\n${noteHelpers}\n${captured.code}`, ctx);
+  vm.runInNewContext(captured.code, ctx);
   return result;
 }
 
