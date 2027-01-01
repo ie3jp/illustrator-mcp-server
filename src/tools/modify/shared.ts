@@ -337,3 +337,52 @@ function toTextContents(s) {
   return String(s).replace(/\\\\n/g, "\\n").replace(/\\r\\n?/g, "\\n").replace(/\\n/g, "\\r");
 }
 `;
+
+/**
+ * 開いている .ai の上書き保存（save_document の save と close_document の save: true で共用）。
+ *
+ * Document.save() は使わない。既定の保存設定で書き直すため、カラープロファイルの埋め込みが外れ、
+ * 旧バージョン形式は現行形式に変わり、PDF 互換なし・非圧縮の設定も失われる（30.8.1 で実測）。
+ * 保存直後の colorProfileName は元の値のままで、開き直すまで気づけない。
+ * メニューの「保存」は元の設定を引き継ぐ。ほかのメニューコマンドと違って背面・非表示でも動くので
+ * （30.8.1 で実測）、前面化は指定しない。失敗した場合は例外になり、保存したことにはならない。
+ *
+ * 同じパスへ embedICCProfile 付きで saveAs する方法は、プロファイルは残るが旧バージョン形式などが
+ * 既定値に変わるので使わない。
+ *
+ * 成功なら null、保存できなければ error: true の結果を返す。
+ */
+export const SAVE_IN_PLACE_JSX = `
+function isAiDocument(doc) {
+  return /\\.ai$/i.test(doc.name);
+}
+
+function saveAiInPlace(doc) {
+  var file = null;
+  try { file = new File(doc.fullName.fsName); } catch (eF) {}
+  // 保存先が無いままメニューの「保存」を実行すると「別名で保存」パネルが開いて止まる
+  if (!file || !file.exists) {
+    return {
+      error: true,
+      message: "The document has no file on disk to overwrite. Nothing was saved. Use save_document (mode: 'save_as') with a path."
+    };
+  }
+  if (file.readonly) {
+    return {
+      error: true,
+      path: file.fsName,
+      message: "The file is read-only: " + file.fsName + ". Nothing was saved. Use save_document (mode: 'save_as') with another path."
+    };
+  }
+  app.activeDocument = doc;
+  executeMenuCommandSafe("save");
+  if (doc.saved === false) {
+    return {
+      error: true,
+      path: file.fsName,
+      message: "Illustrator did not save the document: " + file.fsName + ". Bring Illustrator to the front and try again, or use save_document (mode: 'save_as')."
+    };
+  }
+  return null;
+}
+`;
