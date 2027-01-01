@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeJsx } from '../../executor/jsx-runner.js';
 import { formatToolResult } from '../tool-executor.js';
-import { DESTRUCTIVE_ANNOTATIONS, coerceBoolean } from './shared.js';
+import { DESTRUCTIVE_ANNOTATIONS, SAVE_IN_PLACE_JSX, coerceBoolean } from './shared.js';
 import { checkAbsoluteOutputPath, resolveOutputPath } from '../../utils/output-path.js';
 
 /**
@@ -11,10 +11,11 @@ import { checkAbsoluteOutputPath, resolveOutputPath } from '../../utils/output-p
  * @see https://ai-scripting.docsforadobe.dev/jsobjref/Document/ — Document.save(), Document.saveAs()
  *
  * JSX API:
- *   Document.save() → void  (上書き保存)
+ *   Document.save() → void  (上書き保存。.ai には使わない。理由は SAVE_IN_PLACE_JSX)
  *   Document.saveAs(saveIn: File [, options]) → void  (別名保存)
  */
 const jsxCode = `
+${SAVE_IN_PLACE_JSX}
 var preflight = preflightChecks();
 if (preflight) {
   writeResultFile(RESULT_PATH, preflight);
@@ -25,8 +26,13 @@ if (preflight) {
     var mode = params.mode || "save";
 
     if (mode === "save") {
-      doc.save();
-      writeResultFile(RESULT_PATH, { success: true, mode: "save" });
+      var saveError = null;
+      if (isAiDocument(doc)) {
+        saveError = saveAiInPlace(doc);
+      } else {
+        doc.save();
+      }
+      writeResultFile(RESULT_PATH, saveError || { success: true, mode: "save" });
     } else if (mode === "save_as") {
       var savePath = params.path;
       if (!savePath) {
@@ -70,7 +76,15 @@ if (preflight) {
           message: "File already exists: " + savePath + ". Nothing was saved. Pass overwrite: true to replace it, or choose another path."
         });
       } else {
-        doc.saveAs(saveFile);
+        // オプションなしの saveAs はカラープロファイルを埋め込まない（30.8.1 で実測）。
+        // .ai 以外の拡張子は、形式を変えてしまわないようこれまでどおりオプションなしで渡す
+        if (/\\.ai$/i.test(savePath) || !/\\.[^.\\/\\\\]+$/.test(savePath)) {
+          var aiOpts = new IllustratorSaveOptions();
+          aiOpts.embedICCProfile = true;
+          doc.saveAs(saveFile, aiOpts);
+        } else {
+          doc.saveAs(saveFile);
+        }
         writeResultFile(RESULT_PATH, { success: true, mode: "save_as", path: savePath, overwritten: existed });
       }
     } else {
