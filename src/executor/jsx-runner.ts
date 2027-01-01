@@ -424,11 +424,8 @@ export async function executeJsx(
 
 /**
  * 重い処理用の JSX 実行（タイムアウト延長）。
- * activate: true を指定するのは次の 2 種類だけ。
- * 1. executeMenuCommand を使うツール（前面でないと失敗する）
- * 2. テキストを作るツール（警告ダイアログが有効だと、背面では 1 API あたり 240 秒待たされた。
- *    buildJsx が DONTDISPLAYALERTS にするようになり、背面でも約 0.3 秒で終わることを
- *    pointText / areaText / contents で確認したが、パス上文字などは未確認なので前面化は残している）
+ * activate: true を指定するのは executeMenuCommand を使うツールだけ（前面でないと失敗する）。
+ * テキストを作るツールは、buildJsx が DONTDISPLAYALERTS にするので背面でも止まらない。
  */
 export async function executeJsxHeavy(
   jsxCode: string,
