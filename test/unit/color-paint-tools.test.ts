@@ -197,6 +197,41 @@ describe('modify_object の揃え', () => {
     expect(r.success).toBe(false);
     expect(r.failed[0].property).toBe('justification');
   });
+
+  /** 2 段落目の読み取りが最初の times 回だけ失敗する。1 段落目は反映済み、2 段落目は中央のまま */
+  function makeTwoParagraphs(error: Error, times: number) {
+    const { text, v } = makeAlignedText('J_CENTER', 0);
+    const stuck = text.textRange.paragraphAttributes;
+    const second = {
+      get paragraphAttributes() {
+        if (times-- > 0) throw error;
+        return stuck;
+      },
+    };
+    text.textRange.paragraphs = [{ paragraphAttributes: { justification: 'J_LEFT', spaceAfter: 0 } }, second];
+    return { text, v };
+  }
+  const mrap = () => Object.assign(new Error("an Illustrator error occurred: 1346458189 ('MRAP')"), { number: 1200 });
+
+  it('段落の読み取りが一度だけ内部エラーになったら、読み直して揃える', async () => {
+    const { text, v } = makeTwoParagraphs(mrap(), 1);
+    expect((await align(text, 'left')).success).toBe(true);
+    expect(v.justification).toBe('J_LEFT');
+  });
+
+  it('読み直しても内部エラーなら、中央のままかもしれないので失敗にする', async () => {
+    const { text, v } = makeTwoParagraphs(mrap(), Infinity);
+    const r = await align(text, 'left');
+    expect(v.justification).toBe('J_CENTER');
+    expect(r.success).toBe(false);
+    expect(r.failed[0].property).toBe('justification');
+    expect(r.failed[0].message).toContain('1 paragraph(s) could not be checked');
+  });
+
+  it('空の段落（Illegal Argument）は飛ばして成功にする', async () => {
+    const { text } = makeTwoParagraphs(new Error('Illegal Argument'), Infinity);
+    expect((await align(text, 'left')).success).toBe(true);
+  });
 });
 
 describe('modify_object の contents の改行', () => {
