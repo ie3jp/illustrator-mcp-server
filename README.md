@@ -401,6 +401,7 @@ Pre-built workflow templates available in the Claude Desktop prompt picker.
 | `open_document` | Open a document from file path |
 | `group_objects` | Group objects (supports clipping masks) |
 | `ungroup_objects` | Ungroup a group, releasing children |
+| `pathfinder` | Unite, subtract, intersect, or exclude overlapping shapes |
 | `duplicate_objects` | Duplicate objects with optional offset |
 | `set_z_order` | Change stacking order (front/back) |
 | `move_to_layer` | Move objects to a different layer |
