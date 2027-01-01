@@ -5,9 +5,11 @@ import { coordinateSystemSchema } from '../session.js';
 import {
   colorSchema,
   COLOR_HELPERS_JSX,
+  composerSchema,
   FONT_HELPERS_JSX,
   JUSTIFICATION_JSX,
   justificationSchema,
+  TEXT_COMPOSER_JSX,
   WRITE_ANNOTATIONS,
 } from './shared.js';
 
@@ -32,6 +34,7 @@ if (preflight) {
     ${COLOR_HELPERS_JSX}
     ${FONT_HELPERS_JSX}
     ${JUSTIFICATION_JSX}
+    ${TEXT_COMPOSER_JSX}
 
     var inputX = params.x;
     var inputY = params.y;
@@ -110,7 +113,10 @@ if (preflight) {
     }
 
     var uuid = ensureUUID(tf);
-    var resultData = { success: true, uuid: uuid, coordinateSystem: coordSystem, verified: verifyItem(tf, coordSystem, abRect) };
+    var resultData = { success: true, uuid: uuid, coordinateSystem: coordSystem };
+    // 字形が変わると寸法も変わるため、verifyItem より先に設定する
+    applyComposerToResult(tf, rawContents, params.composer, resultData);
+    resultData.verified = verifyItem(tf, coordSystem, abRect);
     // 文字属性を読み返せなければ指定どおりか確かめられない。作成済みであることを添えて失敗にする
     if (resultData.verified.textReadError) {
       resultData.success = false;
@@ -162,6 +168,7 @@ export function register(server: McpServer): void {
           .describe('Line spacing (leading) in pt, applied to the whole frame. Omit for auto leading (auto leading can be large in Japanese-default environments, e.g. 175%; set this for tight multi-line Latin text).'),
         justification: justificationSchema,
         fill: colorSchema.describe('Text color'),
+        composer: composerSchema,
         layer_name: z.string().optional().describe('Target layer name'),
         name: z.string().optional().describe('Object name'),
         coordinate_system: coordinateSystemSchema,

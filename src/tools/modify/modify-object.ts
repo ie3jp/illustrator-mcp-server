@@ -2,7 +2,16 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeToolJsx } from '../tool-executor.js';
 import { coordinateSystemSchema } from '../session.js';
-import { colorSchema, strokeSchema, COLOR_HELPERS_JSX, FONT_HELPERS_JSX, TEXT_CONTENTS_JSX, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
+import {
+  colorSchema,
+  strokeSchema,
+  COLOR_HELPERS_JSX,
+  FONT_HELPERS_JSX,
+  TEXT_CONTENTS_JSX,
+  DESTRUCTIVE_ANNOTATIONS,
+  composerSchema,
+  TEXT_COMPOSER_JSX,
+} from './shared.js';
 
 /**
  * modify_object — オブジェクトのプロパティ変更
@@ -25,6 +34,7 @@ if (preflight) {
     ${COLOR_HELPERS_JSX}
     ${FONT_HELPERS_JSX}
     ${TEXT_CONTENTS_JSX}
+    ${TEXT_COMPOSER_JSX}
 
     function applyFillToTarget(t, colorObj) {
       if (t.typename === "TextFrame") {
@@ -230,6 +240,14 @@ if (preflight) {
         catch(e) { failed.push({ property: "contents", message: e.message }); }
       }
 
+      // contents を書いたときは自動判定し、composer だけの指定なら今の内容のまま切り替える
+      var composerApplied = null;
+      if (item.typename === "TextFrame" && (typeof props.contents === "string" || props.composer)) {
+        try {
+          composerApplied = applyComposer(item, (typeof props.contents === "string") ? props.contents : item.contents, props.composer);
+        } catch(e) { failed.push({ property: "composer", message: e.message }); }
+      }
+
       if (resolvedFont) {
         try {
           // textRanges を回しながら書くと範囲が結合してインデックスがずれ MRAP になる（実機確認）ため全体に一度で設定する
@@ -347,6 +365,7 @@ if (preflight) {
 
       var result = { success: failed.length === 0, uuid: params.uuid, coordinateSystem: coordSystem };
       if (failed.length > 0) result.failed = failed;
+      if (composerApplied) result.composer = composerApplied;
       if (warnings.length > 0) result.warnings = warnings;
       if (paintReport.fill || paintReport.stroke) result.painted = paintReport;
       result.verified = verifiedState;
@@ -402,6 +421,7 @@ export function register(server: McpServer): void {
               .describe(
                 'Letter spacing (tracking) in 1/1000 em, for text frames. 0 = none, positive = looser, negative = tighter. Same units and range as Illustrator\'s Character panel.',
               ),
+            composer: composerSchema,
             justification: z
               .enum(['left', 'center', 'right'])
               .optional()

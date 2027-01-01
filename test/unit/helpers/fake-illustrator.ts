@@ -359,6 +359,7 @@ export function runToolJsx(toolJsx: string, params: Record<string, unknown>, app
     var GradientType = { LINEAR: "LINEAR", RADIAL: "RADIAL" };
     var ElementPlacement = { PLACEATEND: "PLACEATEND", PLACEATBEGINNING: "PLACEATBEGINNING" };
     var SaveOptions = { DONOTSAVECHANGES: "DONOTSAVECHANGES" };
+    var ComposerEngineType = { latinCJKComposer: 'LATIN_CJK', optycaComposer: 'OPTYCA' };
     var Justification = {
       LEFT: "LEFT", CENTER: "CENTER", RIGHT: "RIGHT", FULLJUSTIFY: "FULLJUSTIFY",
       FULLJUSTIFYLASTLINELEFT: "FULLJUSTIFYLASTLINELEFT",

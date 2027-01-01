@@ -229,6 +229,17 @@ describe('manage_datasets import_csv', () => {
     }
   });
 
+  it('コンポーザーを設定できない行があっても、差し込みは完了して warnings で伝える', async () => {
+    const jsx = await captureJsx(registerManageDatasets, false);
+    const { doc } = setup(); // フェイクの TextFrame には textRange がないため、設定は必ず失敗する
+    const result = runJsx(jsx, doc, { action: 'import_csv', file_path: '/data.csv' }, {
+      '/data.csv': 'name,title\nવિકાસ,T1\n',
+    });
+    expect(result.success).toBe(true);
+    expect(result.warnings.join()).toContain('text composer');
+    expect(doc.pageItems.some((i: FakeItem) => i.contents === 'વિકાસ')).toBe(true);
+  });
+
   it('アートボード 0 のアイテムだけを複製し、グループ内のテキストにも差し込む', async () => {
     const jsx = await captureJsx(registerManageDatasets, false);
     const { doc } = setup();

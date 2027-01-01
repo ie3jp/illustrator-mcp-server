@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { executeJsx } from '../../executor/jsx-runner.js';
 import { formatToolResult } from '../tool-executor.js';
-import { coerceBoolean, DESTRUCTIVE_ANNOTATIONS } from './shared.js';
+import { coerceBoolean, DESTRUCTIVE_ANNOTATIONS, TEXT_COMPOSER_JSX } from './shared.js';
 
 /**
  * manage_datasets — 変数・データセットの一覧・適用・作成・インポート/エクスポート
@@ -70,6 +70,7 @@ if (preflight) {
 } else {
   try {
     var params = readParamsFile(PARAMS_PATH);
+    ${TEXT_COMPOSER_JSX}
     var doc = app.activeDocument;
     var action = params.action;
 
@@ -276,6 +277,11 @@ if (preflight) {
                     for (var ci3 = 0; ci3 < headers.length && ci3 < values.length; ci3++) {
                       if (headers[ci3] !== "" && d.name === headers[ci3]) {
                         d.contents = values[ci3];
+                        try {
+                          applyComposer(d, values[ci3]);
+                        } catch (eComposer) {
+                          uuidWarnings.push("Could not set the text composer for '" + d.name + "' (row " + ri + "): " + eComposer.message);
+                        }
                         break;
                       }
                     }

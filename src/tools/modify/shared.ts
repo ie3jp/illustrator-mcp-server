@@ -331,6 +331,83 @@ function applyJustification(tf, name) {
 }
 `;
 
+/**
+ * コンポーザー（ParagraphAttributes.composerEngine）。段落パネルのメニューの
+ * 「中東言語および南アジア言語コンポーザー」が optyca、「Adobe 日本語 / 欧文コンポーザー」が latinCJK。
+ * latinCJK のままだと、インド系文字は結合せず母音記号の位置も崩れる（issue #72。成功として返るため気づきにくい）。
+ */
+export const composerSchema = z
+  .enum(['auto', 'optyca', 'latin_cjk', 'unchanged'])
+  .optional()
+  .describe(
+    'Text composer for the whole frame. "auto" (default) switches to the Middle Eastern & South Asian composer when contents include Indic script (Devanagari, Gujarati, Bengali, Tamil, etc.), which is needed to join the letters correctly, and otherwise leaves the composer as it is. "optyca" always uses that composer; "latin_cjk" switches to the Adobe composer; "unchanged" never switches.',
+  );
+
+export const TEXT_COMPOSER_JSX = `
+// デーヴァナーガリー (U+0900) からシンハラ文字 (U+0DFF) まで
+function hasIndicText(s) {
+  return /[\\u0900-\\u0DFF]/.test(String(s));
+}
+
+// Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+// 既定の latinCJK に戻すとこれに当たる。見た目に影響しない 0.01pt を段落後のアキに入れると、
+// 既定値でない属性が残って通る（この場合アキは必ず既定値の 0 なので、上書きしても失うものはない）
+function applyLatinComposer(tf) {
+  var latin = ComposerEngineType.latinCJKComposer;
+  tf.textRange.paragraphAttributes.composerEngine = latin;
+  // 参照は毎回 tf.textRange から取り直す。戻り値は、反映されているか
+  function fix(idx) {
+    var pa;
+    try {
+      pa = tf.textRange.paragraphs[idx].paragraphAttributes;
+      if (pa.composerEngine === latin) return true;
+    } catch (eRead) {
+      // 空の段落は読めない。書き込みは全体に済んでいるので飛ばす。
+      // 内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+      if (isIllustratorInternalError(eRead)) throw eRead;
+      return true;
+    }
+    if (pa.spaceAfter === 0) pa.spaceAfter = 0.01;
+    pa.composerEngine = latin;
+    return tf.textRange.paragraphs[idx].paragraphAttributes.composerEngine === latin;
+  }
+  var count = tf.textRange.paragraphs.length;
+  var stuck = 0;
+  for (var i = 0; i < count; i++) {
+    var ok;
+    try { ok = fix(i); } catch (eFix) {
+      if (!isIllustratorInternalError(eFix)) throw eFix;
+      ok = fix(i);
+    }
+    if (!ok) stuck++;
+  }
+  if (stuck > 0) throw new Error(stuck + " paragraph(s) did not switch to the Adobe composer");
+}
+
+// 設定したコンポーザー名を返す（変更不要なら null）。contents を書いた後に呼ぶ
+function applyComposer(tf, contents, composer) {
+  if (composer === "unchanged") return null;
+  if (composer === "latin_cjk") {
+    applyLatinComposer(tf);
+    return "latin_cjk";
+  }
+  if (composer !== "optyca" && !hasIndicText(contents)) return null;
+  tf.textRange.paragraphAttributes.composerEngine = ComposerEngineType.optycaComposer;
+  return "optyca";
+}
+
+// 作成済みのテキストを失わないよう、設定できなくても例外にせず warnings で伝える
+function applyComposerToResult(tf, contents, composer, result) {
+  try {
+    var applied = applyComposer(tf, contents, composer);
+    if (applied) result.composer = applied;
+  } catch (e) {
+    if (!(result.warnings instanceof Array)) result.warnings = [];
+    result.warnings.push("Could not set the text composer (" + e.message + "). Indic text may not be joined correctly.");
+  }
+}
+`;
+
 export const TEXT_CONTENTS_JSX = `
 // 改行を Illustrator の段落区切り（CR）にそろえる。MCP の引数で "\\\\n" が 2 文字のまま届くことがあるので、それも改行として扱う
 function toTextContents(s) {
