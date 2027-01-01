@@ -4,15 +4,21 @@
  * applyEffect は置き換えではなく重ねがけになり、効果を個別に消す API がない。既定のグラフィックスタイルを
  * 当てれば消えるが、テキストやグループに黒い線が付く。
  * 効果ごとに専用グループを 1 つ作ってそこに付ければ、入れ替えと削除ができ、対象の見た目にも触れない。
- * 専用グループは note の fx=<種類> で見分け、必ずいちばん外側に作る。shadow=1 のグループ（ドロップシャドウ用。
+ * 専用グループはタグ（aiMcpFx=<種類>）で見分け、必ずいちばん外側に作る。aiMcpShadow=1 のグループ（ドロップシャドウ用。
  * 対象のすぐ外側にある前提）も同じ仲間として扱い、影と対象の間には割り込まない。
  */
 export const EFFECT_GROUP_JSX = `
+META_TAG_NAMES.shadow = "aiMcpShadow";
+META_TAG_NAMES.fx = "aiMcpFx";
+META_TAG_NAMES.fxargs = "aiMcpFxArgs";
+
 function efMeta(obj, key) {
   try { if (obj.typename !== "GroupItem") return null; } catch(e) { return null; }
-  var note = "";
-  try { note = obj.note || ""; } catch(e2) {}
-  return getNoteMeta(note, key);
+  return getItemMeta(obj, key);
+}
+// 目印がないと、後で入れ替えも削除もできない
+function efMark(obj, key, value) {
+  if (!setItemMeta(obj, key, value)) throw new Error("could not mark the effect group");
 }
 function efIsWrapper(obj) { return !!obj && (efMeta(obj, "fx") !== null || efMeta(obj, "shadow") === "1"); }
 
@@ -57,7 +63,7 @@ function efWrap(target, kind, label) {
   w.move(target, ElementPlacement.PLACEBEFORE);
   w.name = label;
   ensureUUID(w);
-  setNoteMeta(w, "fx", kind);
+  try { efMark(w, "fx", kind); } catch(e) { efDrop(w); throw e; }
   target.move(w, ElementPlacement.PLACEATEND);
   if (target.blendingMode !== BlendModes.NORMAL) {
     w.blendingMode = target.blendingMode;

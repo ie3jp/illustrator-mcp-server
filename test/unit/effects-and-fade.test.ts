@@ -13,11 +13,11 @@ vi.mock('../../src/executor/jsx-runner.js', () => {
 import { z } from 'zod';
 import { register as registerEffect, WARP_STYLES } from '../../src/tools/modify/apply-effect.js';
 import { register as registerFade } from '../../src/tools/modify/fade-object.js';
+import { fakeTags, rejectTagWrites, tagValue } from './helpers/fake-illustrator.js';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const common = readFileSync(new URL('../../src/jsx/helpers/common.jsx', import.meta.url), 'utf8');
-const noteHelpers = common.slice(common.indexOf('function _findNoteMetaTag'), common.indexOf('// note へ書き込み'));
-const nsLine = common.match(/^var NOTE_META_NAMESPACE.*$/m)![0];
+const tagHelpers = common.slice(common.indexOf('var UUID_TAG_NAME'), common.indexOf('// 1.14.0 以前が XML の note'));
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 async function prepare(register: (s: Any) => void, args: Any) {
@@ -35,7 +35,6 @@ function context(app: Any, items: Record<string, Any>, out: Any): Any {
     isItemEffectivelyLocked: (i: Any) => i.locked === true,
     isItemEffectivelyVisible: (i: Any) => i.hidden !== true,
     ensureUUID: (i: Any) => (i.uuid ??= 'new-uuid'), verifyItemDefault: () => ({}),
-    extractUUIDFromNote: (n: string) => (/^[0-9a-f-]{36}/.test(n) ? n.slice(0, 36) : null),
     ElementPlacement: { PLACEBEFORE: 'before', PLACEATEND: 'end' },
     BlendModes: { NORMAL: 'normal' }, DocumentColorSpace: { CMYK: 'cmyk', RGB: 'rgb' },
     SaveOptions: { DONOTSAVECHANGES: 'no' },
@@ -44,7 +43,7 @@ function context(app: Any, items: Record<string, Any>, out: Any): Any {
 async function run(register: (s: Any) => void, args: Any, items: Record<string, Any>, app: Any) {
   await prepare(register, args);
   const out: Any = {};
-  vm.runInNewContext(`${nsLine}\n${noteHelpers}\n${captured.code}`, context(app, items, out));
+  vm.runInNewContext(`${tagHelpers}\n${captured.code}`, context(app, items, out));
   return out.result;
 }
 
@@ -52,7 +51,7 @@ const detach = (n: Any) => { const p = n.parent.pageItems; p.splice(p.indexOf(n)
 let effects: string[];
 let failEffect = false;
 const node = (typename: string, parent: Any, props: Any = {}): Any => {
-  const n: Any = { typename, parent, note: '', blendingMode: 'normal', pageItems: [], ...props };
+  const n: Any = { typename, parent, note: '', tags: fakeTags(), blendingMode: 'normal', pageItems: [], ...props };
   n.remove = () => detach(n);
   n.move = (ref: Any, how: string) => {
     detach(n);
@@ -105,15 +104,26 @@ describe('apply_effect', () => {
     expect((await go({ effect: 'feather', action: 'remove' })).failed).toHaveLength(1);
   });
 
-  it('影の専用グループ（shadow=1）の外側に付ける', async () => {
+  it('影の専用グループ（aiMcpShadow=1）の外側に付ける', async () => {
     const shadow = layer.groupItems.add();
     shadow.move(item, 'before');
-    const ns = /"(.*)"/.exec(nsLine)![1];
-    shadow.note = `x::${ns}shadow=1`;
+    shadow.tags = fakeTags([{ name: 'aiMcpShadow', value: '1' }]);
     item.move(shadow, 'end');
     await go({ effect: 'blur' });
     expect(item.parent).toBe(shadow);
     expect(shadow.parent.name).toBe('Blur');
+  });
+
+  it('目印は note ではなくタグに書き、書けなければ元のままにする', async () => {
+    await go({ effect: 'blur' });
+    expect(tagValue(item.parent, 'aiMcpFx')).toBe('blur');
+    expect(item.parent.note).toBe('');
+    await go({ effect: 'blur', action: 'remove' });
+
+    const add = layer.groupItems.add;
+    layer.groupItems.add = () => rejectTagWrites(add());
+    expect((await go({ effect: 'blur' })).failed[0].message).toContain('could not mark');
+    expect(tags()).toEqual(['front', 'item', 'back']);
   });
 
   it('失敗したら元に戻し、ロック・非表示・中身が増えたグループは変更前に断る', async () => {

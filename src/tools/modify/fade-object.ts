@@ -123,6 +123,8 @@ if (preflight) {
           if (pass > 0) throw new Error("could not line the fade up with the object");
           shift = [shift[0] + dx, shift[1] + dy];
         }
+        efMark(m, "fx", "fade");
+        efMark(m, "fxargs", [s.direction, s.start, s.end, s.end_opacity].join("_"));
         var filler = [];
         for (var i = 0; i < m.pageItems.length; i++) filler.push(m.pageItems[i]);
         w.pageItems[0].move(m, ElementPlacement.PLACEATEND);
@@ -135,8 +137,6 @@ if (preflight) {
       m.blendingMode = w.blendingMode;
       efDrop(w);
       ensureUUID(m);
-      setNoteMeta(m, "fx", "fade");
-      setNoteMeta(m, "fxargs", [s.direction, s.start, s.end, s.end_opacity].join("_"));
       return m;
     }, params.action === "refresh");
     try { doc.selection = oldSel.length > 0 ? oldSel : null; } catch (eRe) {}
