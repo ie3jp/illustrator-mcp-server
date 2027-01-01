@@ -344,7 +344,11 @@ function toTextContents(s) {
  * Document.save() は使わない。既定の保存設定で書き直すため、カラープロファイルの埋め込みが外れ、
  * 旧バージョン形式は現行形式に変わり、PDF 互換なし・非圧縮の設定も失われる（30.8.1 で実測）。
  * 保存直後の colorProfileName は元の値のままで、開き直すまで気づけない。
- * メニューの「保存」は元の設定を引き継ぐ。前面でないと失敗するので、呼び出し側で前面化を指定する。
+ * メニューの「保存」は元の設定を引き継ぐ。ほかのメニューコマンドと違って背面・非表示でも動くので
+ * （30.8.1 で実測）、前面化は指定しない。失敗した場合は例外になり、保存したことにはならない。
+ *
+ * 同じパスへ embedICCProfile 付きで saveAs する方法は、プロファイルは残るが旧バージョン形式などが
+ * 既定値に変わるので使わない。
  *
  * 成功なら null、保存できなければ error: true の結果を返す。
  */
@@ -376,7 +380,7 @@ function saveAiInPlace(doc) {
     return {
       error: true,
       path: file.fsName,
-      message: "Illustrator did not save the document: " + file.fsName + ". Keep Illustrator in front and try again, or use save_document (mode: 'save_as')."
+      message: "Illustrator did not save the document: " + file.fsName + ". Bring Illustrator to the front and try again, or use save_document (mode: 'save_as')."
     };
   }
   return null;

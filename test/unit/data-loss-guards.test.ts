@@ -191,7 +191,6 @@ describe('close_document: 未保存の変更を黙って破棄しない', () => 
 
   it('save: true なら .ai はメニューの「保存」で保存してから閉じる（close に保存させると ICC が外れる）', async () => {
     const { code, params } = await captureJsx(registerCloseDocument, 'close_document', { save: true });
-    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: true });
     const { app, doc, File, executeMenuCommandSafe } = makeSavableAi();
     const result = runJsx(code, params, { app, File, executeMenuCommandSafe });
     expect(executeMenuCommandSafe).toHaveBeenCalledWith('save');
@@ -903,9 +902,8 @@ describe('save_document', () => {
     embedICCProfile = false;
   }
 
-  it('save は Document.save() を使わず、メニューの「保存」を前面で実行する（save() は ICC などの設定を失う）', async () => {
+  it('save は Document.save() を使わず、メニューの「保存」を実行する（save() は ICC などの設定を失う）', async () => {
     const { code, params } = await captureJsx(registerSaveDocument, 'save_document', {});
-    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: true });
     const { app, doc, File, executeMenuCommandSafe } = makeSavableAi();
     const result = runJsx(code, params, { app, File, executeMenuCommandSafe });
     expect(executeMenuCommandSafe).toHaveBeenCalledWith('save');
@@ -939,7 +937,6 @@ describe('save_document', () => {
     ['/docs/new.pdf', false],
   ])('save_as %s: ICC の埋め込み指定は %s', async (path, embeds) => {
     const { code, params } = await captureJsx(registerSaveDocument, 'save_document', { mode: 'save_as', path });
-    expect(mockExecuteJsx.mock.calls.at(-1)?.[2]).toMatchObject({ activate: false });
     const saveAs = vi.fn();
     runJsx(code, params, { app: { activeDocument: { saveAs } }, IllustratorSaveOptions, File: makeFile([]) });
     expect(saveAs.mock.calls[0][1]?.embedICCProfile ?? false).toBe(embeds);

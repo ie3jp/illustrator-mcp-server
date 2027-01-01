@@ -129,8 +129,7 @@ export function register(server: McpServer): void {
         // シンボリックリンク経由のディレクトリ（macOS の /tmp 等）は実パスに解決してから渡す
         resolvedParams.path = resolveOutputPath(resolvedParams.path);
       }
-      // save はメニューコマンドを使うので前面化が要る
-      const result = await executeJsx(jsxCode, resolvedParams, { activate: resolvedParams.mode !== 'save_as' });
+      const result = await executeJsx(jsxCode, resolvedParams);
       return formatToolResult(result);
     },
   );

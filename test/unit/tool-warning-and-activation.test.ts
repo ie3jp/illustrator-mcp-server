@@ -295,7 +295,6 @@ describe('activation is confined to menu-command tools', () => {
     // または contents を代入するツール。後者は背面だと 1 API あたり 240 秒待たされる（実測）
     expect(offenders).toEqual([
       'export/export-pdf.ts',
-      'modify/close-document.ts',
       'modify/create-crop-marks.ts',
       'modify/create-path-text.ts',
       'modify/create-text-frame.ts',
@@ -303,7 +302,6 @@ describe('activation is confined to menu-command tools', () => {
       'modify/modify-object.ts',
       'modify/place-color-chips.ts',
       'modify/place-style-guide.ts',
-      'modify/save-document.ts',
       // メニューコマンドを使うため前面でないと失敗する
       'modify/toggle-prepress-view.ts',
       'tool-executor.ts',

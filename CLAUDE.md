@@ -51,7 +51,7 @@
 - **`.ai` の上書き保存に `Document.save()` を使わない**（30.8.1 で実測）。元の保存設定を引き継がず、
   カラープロファイルの埋め込みが外れ、旧バージョン形式は現行形式に変わり、PDF 互換なし・非圧縮の設定も失われる。
   保存直後の `colorProfileName` は元の値のままで、開き直すまで気づけない。メニューの `save` は設定を引き継ぐので
-  `saveAiInPlace`（modify/shared.ts）を使う。`saveAs` も `embedICCProfile = true` を指定しないと外れる（既定は false）
+  `saveAiInPlace`（modify/shared.ts）を使う。`save` は背面・非表示でも動くので前面化は要らない（実測）。`saveAs` も `embedICCProfile = true` を指定しないと外れる（既定は false）
 - `exportFile` の SVG で `artboardRange` を指定しないと、作業中の文書が SVG に切り替わって保存済み扱いになり、
   以後の保存は元の .ai に入らない（実測）。export ツールは必ず範囲を付けるか、一時文書で書き出している
 - オプションなしの `saveAs` はリンク画像を埋め込まず、直前の `embedLinkedFiles = true` も引き継がない（実測）
@@ -102,7 +102,7 @@
   ツールごとに設定しなくてよい。e2e の fixture やプローブなど `buildJsx` を通らない JSX には効かない
 - `saveAs` に `IllustratorSaveOptions` を渡しても停止は防げない（単独で試して確認）
 - `activate: true` を指定するのは次の 2 種類だけ:
-  `executeMenuCommand` を使うツール（前面でないと失敗する）と、テキストを書くツール
+  `executeMenuCommand` を使うツール（前面でないと失敗する。例外は `save` で、背面でも動く）と、テキストを書くツール
   （上の対策で不要になった可能性がある。pointText / areaText / contents は背面で約 0.3 秒だったが、
   パス上文字などは確かめていないので残している）
 - `saveAs` の保存先フォルダが無いと、`DONTDISPLAYALERTS` でも「別名で保存」パネルが開いて止まる。
