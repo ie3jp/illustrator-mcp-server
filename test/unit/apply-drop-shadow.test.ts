@@ -13,11 +13,11 @@ vi.mock('../../src/executor/jsx-runner.js', () => {
 });
 import { z } from 'zod';
 import { register as registerShadow } from '../../src/tools/modify/apply-drop-shadow.js';
+import { fakeTags, rejectTagWrites, tagValue } from './helpers/fake-illustrator.js';
 
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const common = readFileSync(new URL('../../src/jsx/helpers/common.jsx', import.meta.url), 'utf8');
-const noteHelpers = common.slice(common.indexOf('function _findNoteMetaTag'), common.indexOf('// note へ書き込み'));
-const nsLine = common.match(/^var NOTE_META_NAMESPACE.*$/m)![0];
+const tagHelpers = common.slice(common.indexOf('var UUID_TAG_NAME'), common.indexOf('// 1.14.0 以前が XML の note'));
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 
 async function run(register: (s: Any) => void, args: Any, items: Record<string, Any>, app: Any) {
@@ -32,12 +32,11 @@ async function run(register: (s: Any) => void, args: Any, items: Record<string, 
     findItemByUUID: (u: string) => items[u] ?? null,
     isItemEffectivelyLocked: (i: Any) => i.locked === true,
     ensureUUID: (i: Any) => (i.uuid ??= 'new-uuid'), verifyItemDefault: () => ({}),
-    extractUUIDFromNote: (n: string) => (/^[0-9a-f-]{36}/.test(n) ? n.slice(0, 36) : null),
     ElementPlacement: { PLACEATBEGINNING: 'begin', PLACEBEFORE: 'before', PLACEATEND: 'end' },
     BlendModes: { NORMAL: 'normal' },
     DocumentColorSpace: { CMYK: 'cmyk', RGB: 'rgb' },
   };
-  vm.runInNewContext(`${nsLine}\n${noteHelpers}\n${captured.code}`, ctx);
+  vm.runInNewContext(`${tagHelpers}\n${captured.code}`, ctx);
   return result;
 }
 
@@ -45,7 +44,7 @@ describe('apply_drop_shadow', () => {
   let layer: Any; let item: Any; let app: Any; let effects: string[];
   const detach = (n: Any) => { const p = n.parent.pageItems; p.splice(p.indexOf(n), 1); };
   const node = (typename: string, parent: Any, props: Any = {}): Any => {
-    const n: Any = { typename, parent, note: '', blendingMode: 'normal', pageItems: [], ...props };
+    const n: Any = { typename, parent, note: '', tags: fakeTags(), blendingMode: 'normal', pageItems: [], ...props };
     n.remove = () => detach(n);
     n.move = (ref: Any, how: string) => {
       detach(n);
@@ -92,6 +91,9 @@ describe('apply_drop_shadow', () => {
     expect(tags()).toEqual(['front', 'Drop Shadow', 'back']);
     expect(layer.pageItems[1].pageItems).toEqual([item]);
     expect(item.note).toBe(A);
+    // 目印は note ではなくタグに書く
+    expect(tagValue(item.parent, 'aiMcpShadow')).toBe('1');
+    expect(item.parent.note).toBe('');
   });
 
   it('削除で元の階層と描画モードに戻る。影がなければ触らない', async () => {
@@ -108,6 +110,12 @@ describe('apply_drop_shadow', () => {
   it('途中で失敗したら元の位置へ戻す', async () => {
     app.fail = true;
     expect((await go()).failed[0].message).toBe('boom');
+    expect(tags()).toEqual(['front', 'item', 'back']);
+
+    app.fail = false;
+    const add = layer.groupItems.add;
+    layer.groupItems.add = () => rejectTagWrites(add());
+    expect((await go()).failed[0].message).toContain('could not mark');
     expect(tags()).toEqual(['front', 'item', 'back']);
   });
 

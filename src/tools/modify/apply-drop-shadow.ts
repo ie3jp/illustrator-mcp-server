@@ -19,10 +19,11 @@ import { DESTRUCTIVE_ANNOTATIONS, COLOR_HELPERS_JSX, cmykColorSchema, rgbColorSc
  * - 影の色は <Fill color="種別 値..."> で、種別は 1=CMYK、5=RGB（値は 0-1）。
  *   種別 4 を渡すと Illustrator がクラッシュする（SIGSEGV）ため、この 2 つ以外は決して書き出さない。
  *   種別 0（グレー）は RGB 文書と CMYK 文書で濃淡が逆になるので、文書のモードの色に直して渡す
- * - 専用グループは note のメタデータ（shadow=1）で見分ける
+ * - 専用グループはタグ（aiMcpShadow=1）で見分ける。note は他のプラグインのものなので書かない
  */
 const jsxCode = `
 ${COLOR_HELPERS_JSX}
+META_TAG_NAMES.shadow = "aiMcpShadow";
 
 function dsNum(n) {
   // 指数表記（1e-7 など）を避ける
@@ -53,9 +54,7 @@ function dsXml(p, isCmyk) {
 function dsIsWrapper(obj) {
   if (!obj) return false;
   try { if (obj.typename !== "GroupItem") return false; } catch(e) { return false; }
-  var note = "";
-  try { note = obj.note || ""; } catch(e2) {}
-  return getNoteMeta(note, "shadow") === "1";
+  return getItemMeta(obj, "shadow") === "1";
 }
 
 // 編集できない理由。編集できるなら空文字
@@ -88,7 +87,8 @@ function dsWrap(item, xml) {
     wrapper.move(item, ElementPlacement.PLACEBEFORE);
     wrapper.name = "Drop Shadow";
     ensureUUID(wrapper);
-    setNoteMeta(wrapper, "shadow", "1");
+    // 目印がないと、後で入れ替えも削除もできない
+    if (!setItemMeta(wrapper, "shadow", "1")) throw new Error("could not mark the shadow group");
     item.move(wrapper, ElementPlacement.PLACEATEND);
     // 効果付きグループの中では描画モードが背景に届かないので、グループ側へ移す
     if (item.blendingMode !== BlendModes.NORMAL) {
