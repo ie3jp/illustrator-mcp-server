@@ -149,6 +149,16 @@ describe('writeParams', () => {
 });
 
 describe('toJsxSafeJson', () => {
+  // ExtendScript の eval は生の ZWNJ / ZWJ をエラーなしで取り除き、インド系文字の結合が崩れる
+  it('escapes ZWNJ / ZWJ and keeps the value', () => {
+    const value = { contents: '\u0D9A\u0DCA\u200D\u0DBB\u0DD3', other: '\u0915\u094D\u200C\u0937' };
+    const json = toJsxSafeJson(value);
+    expect(json).not.toMatch(/\u200C|\u200D/);
+    expect(json).toContain('\\u200d');
+    expect(json).toContain('\\u200c');
+    expect(JSON.parse(json)).toEqual(value);
+  });
+
   it('matches JSON.stringify when no line/paragraph separators are present', () => {
     const value = { a: 'テキスト', b: [1, 2], c: 'quote " and \\ backslash\n' };
     expect(toJsxSafeJson(value)).toBe(JSON.stringify(value));
