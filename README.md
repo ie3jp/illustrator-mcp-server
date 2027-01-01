@@ -547,7 +547,7 @@ An abstract geometric landscape artwork — created entirely by Claude, with no 
 
 | Limitation | Details |
 |---|---|
-| Windows support | Windows uses PowerShell COM automation (not yet tested on real hardware) |
+| Windows support | Windows uses PowerShell COM automation — smoke-tested by a contributor on Illustrator 2026 (30.7.0); not covered by the regular real-machine tests, which run on macOS |
 | Live effects | Drop shadow and other effect parameters can be detected but not read |
 | Color profiles | Color profile assignment only — full conversion is not available |
 | Bleed settings | Bleed settings cannot be read (Illustrator API limitation) |

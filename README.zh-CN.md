@@ -545,7 +545,7 @@ Color Bars
 
 | 限制 | 详情 |
 |---|---|
-| Windows 支持 | Windows 使用 PowerShell COM 自动化（尚未在真实硬件上测试） |
+| Windows 支持 | Windows 使用 PowerShell COM 自动化——贡献者已在 Illustrator 2026（30.7.0）实机上验证；定期实机测试仅在 macOS 上进行 |
 | 实时效果 | 投影等效果参数可被检测，但无法读取具体值 |
 | 色彩配置文件 | 仅支持色彩配置文件的指定 —— 不支持完整转换 |
 | 出血设置 | 无法读取出血设置（Illustrator API 限制） |

@@ -545,7 +545,7 @@ Uma arte de paisagem geométrica abstrata — criada inteiramente pelo Claude, s
 
 | Limitação | Detalhes |
 |---|---|
-| Suporte ao Windows | Windows usa automação COM via PowerShell (ainda não testado em hardware real) |
+| Suporte ao Windows | Windows usa automação COM via PowerShell — testado por um colaborador no Illustrator 2026 (30.7.0); os testes regulares em hardware real rodam apenas no macOS |
 | Live effects | Parâmetros de sombra projetada e outros efeitos podem ser detectados, mas não lidos |
 | Perfis de cor | Apenas atribuição de perfil de cor — conversão completa não está disponível |
 | Configurações de sangria | Configurações de sangria não podem ser lidas (limitação da API do Illustrator) |

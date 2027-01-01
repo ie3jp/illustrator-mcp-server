@@ -545,7 +545,7 @@ Une œuvre abstraite de paysage géométrique — créée entièrement par Claud
 
 | Limitation | Détails |
 |---|---|
-| Prise en charge Windows | Windows utilise l'automatisation COM via PowerShell (pas encore testé sur matériel réel) |
+| Prise en charge Windows | Windows utilise l'automatisation COM via PowerShell — testé par un contributeur sur Illustrator 2026 (30.7.0) ; les tests réguliers sur matériel réel ne tournent que sous macOS |
 | Effets dynamiques | Les paramètres d'ombre portée et d'autres effets peuvent être détectés mais pas lus |
 | Profils colorimétriques | Attribution de profil colorimétrique uniquement — la conversion complète n'est pas disponible |
 | Réglages de fond perdu | Les réglages de fond perdu ne peuvent pas être lus (limitation de l'API Illustrator) |
