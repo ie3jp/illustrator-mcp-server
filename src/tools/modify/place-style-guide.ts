@@ -806,8 +806,7 @@ export function register(server: McpServer): void {
       annotations: WRITE_ANNOTATIONS,
     },
     async (params) => {
-      // スタイルガイドの見出しと注記としてテキストフレームを作る。背面だと 1 個あたり 240 秒待たされる（実測）
-      return executeToolJsx(jsxCode, params, { activate: true, heavy: true, resolveCoordinate: true });
+      return executeToolJsx(jsxCode, params, { heavy: true, resolveCoordinate: true });
     },
   );
 }

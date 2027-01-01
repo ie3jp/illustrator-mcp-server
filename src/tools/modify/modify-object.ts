@@ -264,7 +264,46 @@ if (preflight) {
       if (props.justification) {
         try {
           var justMap = { left: Justification.LEFT, center: Justification.CENTER, right: Justification.RIGHT };
-          item.textRange.paragraphAttributes.justification = justMap[props.justification];
+          var wantJust = justMap[props.justification];
+          item.textRange.paragraphAttributes.justification = wantJust;
+          // Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+          // 中央揃えだけを設定した段落を left に戻すとこれに当たる。見た目に影響しない 0.01pt を段落後のアキに
+          // 入れると既定値でない属性が残り、left が通る（この場合アキは必ず既定値の 0 なので、上書きしても失うものはない）
+          // 参照は毎回 item.textRange から取り直す。戻り値は、揃えが反映されているか
+          var fixJust = function(idx) {
+            var jpa;
+            try {
+              jpa = item.textRange.paragraphs[idx].paragraphAttributes;
+              if (jpa.justification === wantJust) return true;
+            } catch (eJp) {
+              // 空の段落は読めない（Illegal Argument）。書き込みは全体に済んでいるので飛ばす。
+              // 散発的な内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+              if (isIllustratorInternalError(eJp)) throw eJp;
+              return true;
+            }
+            if (jpa.spaceAfter === 0) jpa.spaceAfter = 0.01;
+            jpa.justification = wantJust;
+            return item.textRange.paragraphs[idx].paragraphAttributes.justification === wantJust;
+          };
+          var justCount = item.textRange.paragraphs.length;
+          var justStuck = 0, justUnknown = 0, justErr = "";
+          for (var ji = 0; ji < justCount; ji++) {
+            for (var jTry = 0; jTry < 2; jTry++) {
+              try {
+                if (!fixJust(ji)) justStuck++;
+                break;
+              } catch (eJf) {
+                if (!isIllustratorInternalError(eJf)) throw eJf;
+                if (jTry === 1) { justUnknown++; justErr = eJf.message; }
+              }
+            }
+          }
+          if (justStuck > 0 || justUnknown > 0) {
+            var justMsg = [];
+            if (justStuck > 0) justMsg.push(justStuck + " paragraph(s) did not take the requested alignment");
+            if (justUnknown > 0) justMsg.push(justUnknown + " paragraph(s) could not be checked (" + justErr + ")");
+            throw new Error(justMsg.join("; "));
+          }
         } catch(e) { failed.push({ property: "justification", message: e.message }); }
       }
 
@@ -323,7 +362,7 @@ export function register(server: McpServer): void {
     {
       title: 'Modify Object',
       description:
-        'Modify properties of an existing object. fill/stroke on a group or compound path are applied to every path and text frame inside it (like Illustrator\'s UI; clipping paths and guides are skipped) and the result reports how many were changed (painted) and the colors they actually have (verified.descendantFills). success is false if any of them could not be painted. Per-property failures are listed in failed as { property, message }. Note: when properties.contents is given, Illustrator is brought to the foreground, because assigning text contents while it is in the background blocks for minutes.',
+        'Modify properties of an existing object. fill/stroke on a group or compound path are applied to every path and text frame inside it (like Illustrator\'s UI; clipping paths and guides are skipped) and the result reports how many were changed (painted) and the colors they actually have (verified.descendantFills). success is false if any of them could not be painted. Per-property failures are listed in failed as { property, message }.',
       inputSchema: {
         uuid: z.string().describe('UUID of the target object'),
         properties: z
@@ -376,10 +415,7 @@ export function register(server: McpServer): void {
       annotations: DESTRUCTIVE_ANNOTATIONS,
     },
     async (params) => {
-      // テキストの contents 代入は背面だと 240 秒待たされる（実測）。その指定があるときだけ前面化する。
-      // 位置・色・サイズなどの変更は背面でも瞬時なのでフォーカスを奪わない
-      const changesText = typeof (params as { properties?: { contents?: unknown } }).properties?.contents === 'string';
-      return executeToolJsx(jsxCode, params, { activate: changesText, resolveCoordinate: true });
+      return executeToolJsx(jsxCode, params, { resolveCoordinate: true });
     },
   );
 }
