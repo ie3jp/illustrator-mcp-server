@@ -23,7 +23,7 @@ Once per start, the server asks the public npm registry (`https://registry.npmjs
 - **Tool parameters and document data** — To run a tool, the server passes its parameters to Illustrator on your machine (via AppleScript on macOS or PowerShell/COM on Windows) and reads or modifies the open Illustrator document. The result is returned only to the MCP client that called the tool (for example, Claude).
 - **Temporary files** — Each call writes its script, parameters, and result to a temporary folder in your operating system's temp directory. These files are deleted as soon as the call finishes.
 - **Files you ask for** — Files are written only when you (or the AI on your behalf) export or save: to the path you specify, or, if no path is given, as a new file next to the document (or on the Desktop for unsaved documents). Existing files are not overwritten unless you explicitly allow it.
-- **Object notes** — To identify objects between calls, the server stores a short ID at the start of an object's note (Attributes panel) inside your Illustrator document. Any note you wrote yourself is kept.
+- **Object IDs** — To identify objects between calls, the server stores a short ID in a hidden tag on the object inside your Illustrator document. It does not write to object notes (Attributes panel); versions up to 1.14.0 did, and those IDs are still read.
 
 - **ツールの引数とドキュメントのデータ** — ツールを実行すると、本サーバーは引数をお使いのマシン上の Illustrator に渡し（macOS は AppleScript、Windows は PowerShell/COM 経由）、開いているドキュメントを読み取り・変更します。結果は、ツールを呼び出した MCP クライアント（Claude など）にだけ返します。
 - **一時ファイル** — 呼び出しのたびに、スクリプト・引数・結果を OS の一時フォルダーに書き出し、処理が終わるとすぐに削除します。

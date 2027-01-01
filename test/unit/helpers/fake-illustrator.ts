@@ -88,6 +88,49 @@ export function mrapOnRead<T extends object>(obj: T, prop: string, failures = In
   return obj;
 }
 
+/**
+ * PageItem.tags の偽物。実機と同じく add() は名前のないタグを作り、名前にハイフンを使うと例外になる。
+ * from を渡すと中身を複写する（duplicate() はタグを継承する）
+ */
+export function fakeTags(from: Fake = []): Fake {
+  const tags: Fake = [];
+  tags.add = () => {
+    let name = '';
+    const tag: Fake = {
+      value: '',
+      get name() { return name; },
+      set name(v: string) {
+        if (v.includes('-')) throw new Error("an Illustrator error occurred: 1413959245 ('MNGT')");
+        name = v;
+      },
+      remove: () => tags.splice(tags.indexOf(tag), 1),
+    };
+    tags.push(tag);
+    return tag;
+  };
+  for (const src of from) {
+    const t = tags.add();
+    t.name = src.name;
+    t.value = src.value;
+  }
+  return tags;
+}
+
+/** 名前でタグの値を返す。なければ undefined */
+export function tagValue(item: Fake, name = 'aiMcpId'): string | undefined {
+  return item.tags.find((t: Fake) => t.name === name)?.value;
+}
+
+/** タグを追加できないアイテムにする（既存のタグは書き換えも不可） */
+export function rejectTagWrites<T extends object>(item: T): T {
+  const tags = (item as Fake).tags;
+  tags.add = () => {
+    throw new Error('Target layer cannot be modified');
+  };
+  for (const t of tags) rejectWrites(t, 'value');
+  return item;
+}
+
 function detach(item: Fake) {
   if (item.parent && Array.isArray(item.parent.pageItems)) {
     const idx = item.parent.pageItems.indexOf(item);
@@ -100,6 +143,7 @@ export function makeItem(typename: string, props: Fake = {}): Fake {
     typename,
     name: '',
     note: '',
+    tags: fakeTags(),
     hidden: false,
     locked: false,
     filled: false,

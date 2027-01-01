@@ -33,7 +33,7 @@ if (preflight) {
         if (isItemEffectivelyLocked(tf)) throw new Error("locked (unlock the object or its layer first)");
         var oldUuid = null;
         var oldName = "";
-        try { oldUuid = extractUUIDFromNote(tf.note) || null; } catch (eU) {}
+        try { oldUuid = getItemUUID(tf) || null; } catch (eU) {}
         try { oldName = tf.name || ""; } catch (eN) {}
         var outlined = tf.createOutline();
         count++;
@@ -45,7 +45,7 @@ if (preflight) {
         convertedItems.push({ oldUuid: oldUuid, newUuid: newUuid, name: oldName });
       } catch (convErr) {
         var info = { uuid: null, name: "", layer: "", message: convErr.message };
-        try { info.uuid = extractUUIDFromNote(tf.note) || null; } catch (e1) {}
+        try { info.uuid = getItemUUID(tf) || null; } catch (e1) {}
         try { info.name = tf.name || ""; } catch (e2) {}
         try { info.layer = getParentLayerName(tf); } catch (e3) {}
         failed.push(info);

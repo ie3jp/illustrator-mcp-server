@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ignoreWrites, rejectWrites } from './helpers/fake-illustrator.js';
+import { fakeTags, ignoreWrites, makeItem, rejectTagWrites, rejectWrites, tagValue } from './helpers/fake-illustrator.js';
 
 // common.jsx（ES3）を Node で評価してテストする（動的評価はテスト専用）
 const jsxPath = path.resolve(__dirname, '../../src/jsx/helpers/common.jsx');
@@ -51,9 +51,10 @@ function loadHelpers(appVersion = '28.0') {
     summarizeColors: summarizeColors,
     pixelSizeFromMatrix: pixelSizeFromMatrix,
     resolveTopLevelLayer: resolveTopLevelLayer,
-    extractUUIDFromNote: extractUUIDFromNote,
-    getNoteMeta: getNoteMeta,
-    setNoteMeta: setNoteMeta,
+    getItemUUID: getItemUUID,
+    getItemMeta: getItemMeta,
+    setItemMeta: setItemMeta,
+    embedPlacedItem: embedPlacedItem,
     getZIndex: getZIndex,
     findItemByUUID: findItemByUUID,
     getUUIDDuplicates: getUUIDDuplicates,
@@ -79,19 +80,19 @@ function loadHelpers(appVersion = '28.0') {
   } & ExtraHelpers;
 }
 
-type Note = { note?: string };
 type ExtraHelpers = {
   setActiveDocument: (doc: unknown) => void;
-  ensureUUID: (item: Note) => string;
-  reassignUUID: (item: Note) => string | null;
+  ensureUUID: (item: unknown) => string;
+  reassignUUID: (item: unknown) => string | null;
   reassignUUIDDeep: (item: unknown) => Array<{ uuid: string; type: string; name: string }>;
   uuidReassignWarning: (failures: Array<{ uuid: string; type: string; name: string }>, label: string) => string | null;
   summarizeColors: (colors: Array<Record<string, unknown>>) => Array<Record<string, unknown>>;
   pixelSizeFromMatrix: (m: Record<string, number>, w: number, h: number) => { width: number; height: number } | null;
   resolveTopLevelLayer: (doc: unknown, name: string, warnings?: string[]) => { layer: unknown; index: number } | null;
-  extractUUIDFromNote: (note: string) => string;
-  getNoteMeta: (note: string, key: string) => string | null;
-  setNoteMeta: (item: Note, key: string, value: string) => void;
+  getItemUUID: (item: unknown) => string;
+  getItemMeta: (item: unknown, key: string) => string | null;
+  setItemMeta: (item: unknown, key: string, value: string) => boolean;
+  embedPlacedItem: (doc: unknown, placed: unknown, finalName?: string) => any;
   getZIndex: (item: unknown) => number;
   findItemByUUID: (uuid: string) => { name: string } | null;
   getUUIDDuplicates: () => Array<{ uuid: string; count: number }>;
@@ -390,80 +391,117 @@ describe('UUID index (findItemByUUID support)', () => {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
-describe('ensureUUID (note を破壊しない)', () => {
-  it('空の note には UUID のみを書く', () => {
+describe('ensureUUID（ID はタグに持ち、note には書かない）', () => {
+  const LEGACY = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const PLUGIN_XML = '<LaTeX2AI_item latex2ai_version="1.1.0">\n    <latex cursor_position="10">$x::y$</latex>\n</LaTeX2AI_item>';
+
+  it.each(['', 'designer note: 2025 spring campaign', PLUGIN_XML, '{"plugin":"data"}'])('note を変えずにタグへ保存する: %j', (note) => {
     const h = loadHelpers();
-    const item: Note = { note: '' };
+    const item = makeItem('PlacedItem', { note });
     const uuid = h.ensureUUID(item);
     expect(uuid).toMatch(UUID_RE);
-    expect(item.note).toBe(uuid);
-  });
-
-  it('ユーザーのメモを温存し、先頭に UUID を付加する', () => {
-    const h = loadHelpers();
-    const item: Note = { note: 'designer note: 2025 spring campaign' };
-    const uuid = h.ensureUUID(item);
-    expect(item.note).toBe(uuid + ' designer note: 2025 spring campaign');
-    // 2回目は同じ UUID を返し、note も変わらない
+    expect(tagValue(item)).toBe(uuid);
+    expect(item.note).toBe(note);
     expect(h.ensureUUID(item)).toBe(uuid);
-    expect(item.note).toBe(uuid + ' designer note: 2025 spring campaign');
-    expect(h.extractUUIDFromNote(item.note!)).toBe(uuid);
+    expect(item.tags).toHaveLength(1);
+    expect(h.buildUUIDIndexFor({ pageItems: [item] })[uuid]).toBe(item);
   });
 
-  it('旧フォーマット（先頭が素の UUID）はそのまま使う', () => {
+  it('最初から別のタグがあるアイテム（リンク配置など）でも自分のタグだけを使う', () => {
     const h = loadHelpers();
-    const legacy = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee::rot=90';
-    const item: Note = { note: legacy };
-    expect(h.ensureUUID(item)).toBe('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
-    expect(item.note).toBe(legacy);
+    const item = makeItem('PlacedItem', { tags: fakeTags([{ name: 'other', value: 'v' }]) });
+    const uuid = h.ensureUUID(item);
+    expect(tagValue(item, 'other')).toBe('v');
+    expect(h.getItemUUID(item)).toBe(uuid);
   });
 
-  it('note 書き込みが例外でも UUID を返し、保存できなかったことを結果の警告で報告する', () => {
+  it.each([`${LEGACY}`, `${LEGACY}::rot=90`, `${LEGACY} memo`, `${LEGACY} memo::ai-mcp:rot=45`])('1.14.0 以前の ID はそのまま使い、note もタグも変えない: %j', (note) => {
     const h = loadHelpers();
-    const item = rejectWrites({ typename: 'PathItem', name: 'locked-rect', note: '' }, 'note', 'locked');
+    const item = makeItem('PathItem', { note });
+    expect(h.ensureUUID(item)).toBe(LEGACY);
+    expect(item.note).toBe(note);
+    expect(item.tags).toHaveLength(0);
+  });
+
+  it('1.14.0 以前が壊した XML の note を元に戻し、ID と回転角度はタグへ移す', () => {
+    const h = loadHelpers();
+    const item = makeItem('PlacedItem', { note: `${LEGACY} ${PLUGIN_XML}::ai-mcp:rot=-12.5` });
+    expect(h.ensureUUID(item)).toBe(LEGACY);
+    expect(item.note).toBe(PLUGIN_XML);
+    expect(h.getItemUUID(item)).toBe(LEGACY);
+    expect(h.getItemMeta(item, 'rot')).toBe('-12.5');
+  });
+
+  it('壊れた note は、読み取りを挟まず ID で直接操作したときも元に戻す', () => {
+    const h = loadHelpers();
+    const item = makeItem('PlacedItem', { note: `${LEGACY} ${PLUGIN_XML}` });
+    h.setActiveDocument({ layers: [{ pageItems: [item], layers: [] }] });
+    expect(h.findItemByUUID(LEGACY)).toBe(item);
+    expect(item.note).toBe(PLUGIN_XML);
+  });
+
+  it('ID をタグへ移せなければ、壊れた note にも触らない（ID を失わない）', () => {
+    const h = loadHelpers();
+    const note = `${LEGACY} ${PLUGIN_XML}`;
+    const item = rejectTagWrites(makeItem('PlacedItem', { note }));
+    expect(h.ensureUUID(item)).toBe(LEGACY);
+    expect(item.note).toBe(note);
+  });
+
+  it('タグを書けなくても UUID を返し、保存できなかったことを結果の警告で報告する', () => {
+    const h = loadHelpers();
+    const item = rejectTagWrites(makeItem('PathItem', { name: 'locked-rect' }));
     expect(h.ensureUUID(item)).toMatch(UUID_RE);
+    expect(item.note).toBe('');
     h.writeResultFile('/r.json', { success: true });
     const r = h.readWrittenResult('/r.json') as { warnings?: string[] };
     expect(r.warnings?.join(' ')).toMatch(/could not store its UUID.*locked-rect/);
   });
 
+  it('タグの値の代入が例外になったら、作りかけのタグを残さない', () => {
+    const h = loadHelpers();
+    const item = makeItem('PathItem');
+    const add = item.tags.add;
+    item.tags.add = () => rejectWrites(add(), 'value');
+    h.ensureUUID(item);
+    expect(item.tags).toHaveLength(0);
+  });
+
   it('代入が黙って無視された場合も読み返して報告する', () => {
     const h = loadHelpers();
-    const item = ignoreWrites({ typename: 'PathItem', name: '', note: '' }, 'note');
+    const item = makeItem('PathItem');
+    const add = item.tags.add;
+    item.tags.add = () => ignoreWrites(add(), 'value');
     h.ensureUUID(item);
     h.writeResultFile('/r.json', {});
     expect((h.readWrittenResult('/r.json') as { warnings?: string[] }).warnings).toHaveLength(1);
   });
-
-  it('付加後の note も UUID インデックスで解決できる', () => {
-    const h = loadHelpers();
-    const item = { typename: 'PathItem', name: 'memo', note: 'my memo' };
-    const uuid = h.ensureUUID(item);
-    const index = h.buildUUIDIndexFor({ pageItems: { length: 1, 0: item } });
-    expect(index[uuid]).toBe(item);
-  });
 });
 
 describe('reassignUUID', () => {
-  it('UUID だけ差し替え、メモとメタデータを温存する', () => {
+  const OLD = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+
+  it('タグの ID を差し替える', () => {
     const h = loadHelpers();
-    const item: Note = { note: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee memo::ai-mcp:rot=45' };
+    const item = makeItem('PathItem', { tags: fakeTags([{ name: 'aiMcpId', value: OLD }]) });
     const uuid = h.reassignUUID(item);
-    expect(uuid).not.toBe('aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee');
-    expect(item.note).toBe(uuid + ' memo::ai-mcp:rot=45');
+    expect(uuid).not.toBe(OLD);
+    expect(h.getItemUUID(item)).toBe(uuid);
+    expect(item.tags).toHaveLength(1);
   });
 
-  it('UUID のない note には付加する', () => {
+  it('note に古い ID があってもタグの新しい ID が優先され、メモは変わらない', () => {
     const h = loadHelpers();
-    const item: Note = { note: 'memo' };
+    const item = makeItem('PathItem', { note: `${OLD} memo::ai-mcp:rot=45` });
     const uuid = h.reassignUUID(item);
-    expect(item.note).toBe(uuid + ' memo');
+    expect(h.getItemUUID(item)).toBe(uuid);
+    expect(item.note).toBe(`${OLD} memo::ai-mcp:rot=45`);
+    expect(h.getItemMeta(item, 'rot')).toBe('45');
   });
 
   it('書き込めなかったら null を返す（保存されていない UUID を返さない）', () => {
     const h = loadHelpers();
-    expect(h.reassignUUID(rejectWrites({ note: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'note'))).toBeNull();
-    expect(h.reassignUUID(ignoreWrites({ note: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee' }, 'note'))).toBeNull();
+    expect(h.reassignUUID(rejectTagWrites(makeItem('PathItem', { note: OLD })))).toBeNull();
   });
 });
 
@@ -471,44 +509,48 @@ describe('reassignUUIDDeep', () => {
   const U1 = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const U2 = 'bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const U3 = 'cccccccc-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const idTag = (value: string) => fakeTags([{ name: 'aiMcpId', value }]);
 
   it('グループ本体・入れ子の子・複合パス内部の UUID を振り直し、UUID のないものには付けない', () => {
     const h = loadHelpers();
-    const inner = { typename: 'PathItem', note: `${U3} memo` };
-    const compound = { typename: 'CompoundPathItem', note: '', pageItems: [], pathItems: [inner] };
-    const untagged = { typename: 'PathItem', note: 'plain memo' };
-    const sub = { typename: 'GroupItem', note: U2, pageItems: [compound, untagged] };
-    const group = { typename: 'GroupItem', note: U1, pageItems: [sub] };
-    h.reassignUUIDDeep(group);
-    expect(group.note).not.toBe(U1);
-    expect(h.extractUUIDFromNote(group.note)).toBeTruthy();
-    expect(sub.note).not.toBe(U2);
-    expect(inner.note).not.toContain(U3);
-    expect(inner.note.endsWith(' memo')).toBe(true);
-    expect(compound.note).toBe('');
+    const inner = makeItem('PathItem', { note: `${U3} memo` });
+    const compound = makeItem('CompoundPathItem', { pageItems: [], pathItems: [inner] });
+    const untagged = makeItem('PathItem', { note: 'plain memo' });
+    const sub = makeItem('GroupItem', { tags: idTag(U2), pageItems: [compound, untagged] });
+    const group = makeItem('GroupItem', { tags: idTag(U1), pageItems: [sub] });
+    expect(h.reassignUUIDDeep(group)).toEqual([]);
+    for (const [item, old] of [[group, U1], [sub, U2], [inner, U3]]) {
+      expect(h.getItemUUID(item)).toMatch(UUID_RE);
+      expect(h.getItemUUID(item)).not.toBe(old);
+    }
+    expect(h.getItemUUID(compound)).toBe('');
+    expect(h.getItemUUID(untagged)).toBe('');
     expect(untagged.note).toBe('plain memo');
   });
 
-  it('UUID を持たない単体アイテムは変更しない', () => {
+  it('振り直せなかった子を旧 UUID 付きで返す', () => {
     const h = loadHelpers();
-    const item = { typename: 'PathItem', note: '' };
-    expect(h.reassignUUIDDeep(item)).toEqual([]);
-    expect(item.note).toBe('');
-  });
-
-  it('振り直せなかった子（書き込み拒否・代入が無視される）を旧 UUID 付きで返す', () => {
-    const h = loadHelpers();
-    const lockedChild = rejectWrites({ typename: 'PathItem', name: 'locked', note: `${U2} memo` }, 'note');
-    const stuckChild = ignoreWrites({ typename: 'TextFrame', name: 'stuck', note: U3 }, 'note');
-    const group = { typename: 'GroupItem', name: 'g', note: U1, pageItems: [lockedChild, stuckChild] };
+    const lockedChild = rejectTagWrites(makeItem('PathItem', { name: 'locked', tags: idTag(U2) }));
+    const legacyChild = rejectTagWrites(makeItem('TextFrame', { name: 'stuck', note: U3 }));
+    const group = makeItem('GroupItem', { name: 'g', tags: idTag(U1), pageItems: [lockedChild, legacyChild] });
     const failures = h.reassignUUIDDeep(group);
-    expect(h.extractUUIDFromNote(group.note)).not.toBe(U1);
+    expect(h.getItemUUID(group)).not.toBe(U1);
     expect(failures).toEqual([
       { uuid: U2, type: 'path', name: 'locked' },
       { uuid: U3, type: 'text', name: 'stuck' },
     ]);
     expect(h.uuidReassignWarning(failures, 'Copy of x')).toMatch(/Copy of x: 2 object\(s\).*kept the source's UUID/);
     expect(h.uuidReassignWarning([], 'Copy of x')).toBeNull();
+  });
+});
+
+describe('embedPlacedItem', () => {
+  it.each([['RasterItem', 'rasterItems'], ['GroupItem', 'groupItems']])('変換後の %s を見つけ、名前を戻す', (typename, key) => {
+    const h = loadHelpers();
+    const doc: any = { rasterItems: [], groupItems: [], pageItems: [] };
+    const placed: any = { name: 'logo', embed() { doc[key].push({ typename, name: this.name }); } };
+    const r = h.embedPlacedItem(doc, placed, 'logo');
+    expect(r).toEqual({ typename, name: 'logo' });
   });
 });
 
@@ -565,35 +607,32 @@ describe('resolveTopLevelLayer', () => {
   });
 });
 
-describe('note メタデータ（名前空間付き）', () => {
+describe('メタデータ（回転角度）', () => {
   const U = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
 
-  it('名前空間付きキーで書き込む', () => {
+  it('タグに書き、書き直せる。note は変えない', () => {
     const h = loadHelpers();
-    const item: Note = { note: U };
-    h.setNoteMeta(item, 'rot', '30');
-    expect(item.note).toBe(U + '::ai-mcp:rot=30');
-    expect(h.getNoteMeta(item.note!, 'rot')).toBe('30');
-    h.setNoteMeta(item, 'rot', '60');
-    expect(item.note).toBe(U + '::ai-mcp:rot=60');
+    const item = makeItem('PathItem', { note: 'memo' });
+    expect(h.getItemMeta(item, 'rot')).toBeNull();
+    expect(h.setItemMeta(item, 'rot', '30')).toBe(true);
+    expect(h.setItemMeta(item, 'rot', '60')).toBe(true);
+    expect(h.getItemMeta(item, 'rot')).toBe('60');
+    expect(item.tags).toHaveLength(1);
+    expect(item.note).toBe('memo');
   });
 
-  it('旧フォーマット ::rot= を読み、書き込み時に名前空間付きへ移行する', () => {
+  it.each([`${U}::ai-mcp:rot=90`, `${U} memo::ai-mcp:rot=90`, `${U}::rot=90::foo=bar`])('1.14.0 以前の note の値を読み、以後はタグを優先する: %j', (note) => {
     const h = loadHelpers();
-    const item: Note = { note: U + '::rot=90::foo=bar' };
-    expect(h.getNoteMeta(item.note!, 'rot')).toBe('90');
-    h.setNoteMeta(item, 'rot', '120');
-    expect(item.note).toBe(U + '::ai-mcp:rot=120::foo=bar');
-    expect(h.getNoteMeta(item.note!, 'rot')).toBe('120');
+    const item = makeItem('PathItem', { note });
+    expect(h.getItemMeta(item, 'rot')).toBe('90');
+    h.setItemMeta(item, 'rot', '120');
+    expect(h.getItemMeta(item, 'rot')).toBe('120');
+    expect(item.note).toBe(note);
   });
 
-  it('ユーザーのメモ内の ::rot= はメタデータとして扱わず、壊さない', () => {
+  it('ユーザーのメモ内の ::rot= はメタデータとして扱わない', () => {
     const h = loadHelpers();
-    const item: Note = { note: U + ' see ::rot=5 in spec' };
-    expect(h.getNoteMeta(item.note!, 'rot')).toBeNull();
-    h.setNoteMeta(item, 'rot', '15');
-    expect(item.note).toBe(U + ' see ::rot=5 in spec::ai-mcp:rot=15');
-    expect(h.getNoteMeta(item.note!, 'rot')).toBe('15');
+    expect(h.getItemMeta(makeItem('PathItem', { note: U + ' see ::rot=5 in spec' }), 'rot')).toBeNull();
   });
 });
 
