@@ -683,6 +683,7 @@ function _indexContainer(container) {
 function findItemByUUID(uuid) {
   if (!_uuidIndex) _buildUUIDIndex();
   var item = _uuidIndex[uuid] || null;
+  if (item) _restorePluginNote(item);
   if (item && _uuidDuplicates && _uuidDuplicates[uuid]) {
     var msg = "UUID " + uuid + " is shared by " + _uuidDuplicates[uuid] +
       " objects (duplicate/copy-paste also copies the stored UUID). " +

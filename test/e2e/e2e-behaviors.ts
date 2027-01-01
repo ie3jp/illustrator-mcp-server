@@ -299,11 +299,11 @@ async function runPhases(): Promise<void> {
         const legacyId = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
         fixtureJsx(`
           var a = F_rect(doc.activeLayer, 20, 200, 20, 20); a.name = "__t1_xml"; a.note = ${J(xml)};
-          var b = F_rect(doc.activeLayer, 60, 200, 20, 20); b.name = "__t1_xml_old"; b.note = ${J(`${legacyId} ${xml}::ai-mcp:rot=30`)};
+          var b = F_rect(doc.activeLayer, 60, 200, 20, 20); b.name = "__t1_old_xml"; b.note = ${J(`${legacyId} ${xml}::ai-mcp:rot=30`)};
           return true;`);
         await call('get_document_structure', {});
         const fresh = await findOne('__t1_xml');
-        const old = await findOne('__t1_xml_old');
+        const old = await findOne('__t1_old_xml');
         assert(old.uuid === legacyId, `the old ID should be kept: ${brief(old)}`);
         for (const uuid of [fresh.uuid, old.uuid]) {
           const note: string = fixtureJsx(`return F_item(${J(uuid)}).note;`);

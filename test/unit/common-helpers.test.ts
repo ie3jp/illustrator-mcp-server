@@ -432,6 +432,14 @@ describe('ensureUUID（ID はタグに持ち、note には書かない）', () =
     expect(h.getItemMeta(item, 'rot')).toBe('-12.5');
   });
 
+  it('壊れた note は、読み取りを挟まず ID で直接操作したときも元に戻す', () => {
+    const h = loadHelpers();
+    const item = makeItem('PlacedItem', { note: `${LEGACY} ${PLUGIN_XML}` });
+    h.setActiveDocument({ layers: [{ pageItems: [item], layers: [] }] });
+    expect(h.findItemByUUID(LEGACY)).toBe(item);
+    expect(item.note).toBe(PLUGIN_XML);
+  });
+
   it('ID をタグへ移せなければ、壊れた note にも触らない（ID を失わない）', () => {
     const h = loadHelpers();
     const note = `${LEGACY} ${PLUGIN_XML}`;
