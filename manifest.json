@@ -78,6 +78,7 @@
     { "name": "list_fonts", "description": "List fonts available in Illustrator" },
     { "name": "manage_artboards", "description": "Add, remove, resize, rename, or rearrange artboards" },
     { "name": "set_z_order", "description": "Change the stacking order of an object" },
+    { "name": "image_trace", "description": "Trace an image into editable vector shapes" },
     { "name": "move_to_layer", "description": "Move objects to a different layer" },
     { "name": "delete_objects", "description": "Delete objects by UUID" },
     { "name": "create_crop_marks", "description": "Create crop marks (trim marks) on artboards" },
