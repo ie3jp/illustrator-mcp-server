@@ -264,7 +264,46 @@ if (preflight) {
       if (props.justification) {
         try {
           var justMap = { left: Justification.LEFT, center: Justification.CENTER, right: Justification.RIGHT };
-          item.textRange.paragraphAttributes.justification = justMap[props.justification];
+          var wantJust = justMap[props.justification];
+          item.textRange.paragraphAttributes.justification = wantJust;
+          // Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+          // 中央揃えだけを設定した段落を left に戻すとこれに当たる。見た目に影響しない 0.01pt を段落後のアキに
+          // 入れると既定値でない属性が残り、left が通る（この場合アキは必ず既定値の 0 なので、上書きしても失うものはない）
+          // 参照は毎回 item.textRange から取り直す。戻り値は、揃えが反映されているか
+          var fixJust = function(idx) {
+            var jpa;
+            try {
+              jpa = item.textRange.paragraphs[idx].paragraphAttributes;
+              if (jpa.justification === wantJust) return true;
+            } catch (eJp) {
+              // 空の段落は読めない（Illegal Argument）。書き込みは全体に済んでいるので飛ばす。
+              // 散発的な内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+              if (isIllustratorInternalError(eJp)) throw eJp;
+              return true;
+            }
+            if (jpa.spaceAfter === 0) jpa.spaceAfter = 0.01;
+            jpa.justification = wantJust;
+            return item.textRange.paragraphs[idx].paragraphAttributes.justification === wantJust;
+          };
+          var justCount = item.textRange.paragraphs.length;
+          var justStuck = 0, justUnknown = 0, justErr = "";
+          for (var ji = 0; ji < justCount; ji++) {
+            for (var jTry = 0; jTry < 2; jTry++) {
+              try {
+                if (!fixJust(ji)) justStuck++;
+                break;
+              } catch (eJf) {
+                if (!isIllustratorInternalError(eJf)) throw eJf;
+                if (jTry === 1) { justUnknown++; justErr = eJf.message; }
+              }
+            }
+          }
+          if (justStuck > 0 || justUnknown > 0) {
+            var justMsg = [];
+            if (justStuck > 0) justMsg.push(justStuck + " paragraph(s) did not take the requested alignment");
+            if (justUnknown > 0) justMsg.push(justUnknown + " paragraph(s) could not be checked (" + justErr + ")");
+            throw new Error(justMsg.join("; "));
+          }
         } catch(e) { failed.push({ property: "justification", message: e.message }); }
       }
 
