@@ -216,6 +216,17 @@ describe('modify_object のコンポーザー（issue #72）', () => {
     expect(r.failed[0].property).toBe('composer');
   });
 
+  it('段落の読み取りが内部エラーなら一度だけ読み直し、だめなら失敗にする', async () => {
+    const once = makeIndicText(0);
+    once.text.textRange.paragraphs = [mrapOnRead({ paragraphAttributes: once.text.textRange.paragraphAttributes }, 'paragraphAttributes', 1)];
+    expect((await run(once.text, { composer: 'latin_cjk' })).success).toBe(true);
+    expect(once.v.composerEngine).toBe('LATIN_CJK');
+
+    const always = makeIndicText(0);
+    always.text.textRange.paragraphs = [mrapOnRead({ paragraphAttributes: always.text.textRange.paragraphAttributes }, 'paragraphAttributes')];
+    expect((await run(always.text, { composer: 'latin_cjk' })).failed[0].property).toBe('composer');
+  });
+
   it('他の属性だけの変更では触らない', async () => {
     const text = makeText(rgb(0, 0, 0));
     text.contents = 'વિકાસ';

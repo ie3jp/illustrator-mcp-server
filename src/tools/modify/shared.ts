@@ -355,17 +355,31 @@ function hasIndicText(s) {
 function applyLatinComposer(tf) {
   var latin = ComposerEngineType.latinCJKComposer;
   tf.textRange.paragraphAttributes.composerEngine = latin;
-  var paras = tf.textRange.paragraphs;
-  var stuck = 0;
-  for (var i = 0; i < paras.length; i++) {
+  // 参照は毎回 tf.textRange から取り直す。戻り値は、反映されているか
+  function fix(idx) {
     var pa;
-    // 空の段落は読めないことがある。書き込みは全体に済んでいるので飛ばす
-    try { pa = paras[i].paragraphAttributes; if (pa.composerEngine === latin) continue; } catch (eRead) { continue; }
-    if (pa.spaceAfter === 0) {
-      pa.spaceAfter = 0.01;
-      pa.composerEngine = latin;
+    try {
+      pa = tf.textRange.paragraphs[idx].paragraphAttributes;
+      if (pa.composerEngine === latin) return true;
+    } catch (eRead) {
+      // 空の段落は読めない。書き込みは全体に済んでいるので飛ばす。
+      // 内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+      if (isIllustratorInternalError(eRead)) throw eRead;
+      return true;
     }
-    if (paras[i].paragraphAttributes.composerEngine !== latin) stuck++;
+    if (pa.spaceAfter === 0) pa.spaceAfter = 0.01;
+    pa.composerEngine = latin;
+    return tf.textRange.paragraphs[idx].paragraphAttributes.composerEngine === latin;
+  }
+  var count = tf.textRange.paragraphs.length;
+  var stuck = 0;
+  for (var i = 0; i < count; i++) {
+    var ok;
+    try { ok = fix(i); } catch (eFix) {
+      if (!isIllustratorInternalError(eFix)) throw eFix;
+      ok = fix(i);
+    }
+    if (!ok) stuck++;
   }
   if (stuck > 0) throw new Error(stuck + " paragraph(s) did not switch to the Adobe composer");
 }
