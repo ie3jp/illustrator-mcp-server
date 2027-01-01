@@ -19,6 +19,7 @@ vi.mock('../../src/tools/session.js', async (importOriginal) => {
 });
 
 import { executeJsx, executeJsxHeavy } from '../../src/executor/jsx-runner.js';
+import { register as registerCreateLine } from '../../src/tools/modify/create-line.js';
 import { register as registerCreateRectangle } from '../../src/tools/modify/create-rectangle.js';
 import { register as registerCreateTextFrame } from '../../src/tools/modify/create-text-frame.js';
 import { register as registerCreatePathText } from '../../src/tools/modify/create-path-text.js';
@@ -224,6 +225,13 @@ describe('create_text_frame (T11-5, B, C)', () => {
     const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'Hello' }, makeApp(doc));
     expect(r.success).toBe(true);
     expect(r.verified.fontSize).toBe(12);
+  });
+
+  it('段落前後のアキを設定して読み返す', async () => {
+    const doc = makeDoc();
+    const r = await runTool(registerCreateTextFrame, { x: 0, y: 0, contents: 'A', space_before: 3, space_after: 8 }, makeApp(doc));
+    expect(r.warnings).toBeUndefined();
+    expect(r.verified.paragraphSpacing).toEqual({ before: 3, after: 8 });
   });
 
   it('schema: justification enum, positive leading, baseline wording', () => {
@@ -757,5 +765,30 @@ describe('place_style_guide (T11-1)', () => {
     expect(existing.printable).toBe(true);
     expect(r.nonPrintingLayer).toBe(false);
     expect(r.warnings[0]).toContain('printable');
+  });
+});
+
+// ─── 破線・線端 ───────────────────────────────────────────
+
+describe('stroke dash / cap', () => {
+  it('破線・オフセット・線端を設定し、verified に破線を載せる', async () => {
+    const doc = makeDoc();
+    const stroke = { color: { type: 'rgb', r: 0, g: 0, b: 0 }, width: 3, cap: 'round', dash: [0, 8], dash_offset: 2 };
+    const r = await runTool(registerCreateLine, { x1: 0, y1: 0, x2: 50, y2: 0, stroke }, makeApp(doc));
+    const line = doc.layers[0].pageItems[0];
+    expect(line.strokeDashes).toEqual([0, 8]);
+    expect(line.strokeDashOffset).toBe(2);
+    expect(line.strokeCap).toBe('ROUND');
+    expect(r.verified.stroke.dash).toEqual([0, 8]);
+  });
+
+  it('schema: 破線は 0 以上を 6 個まで。[] は実線、すべて 0 は不可', () => {
+    const schema = captureInputSchema(registerCreateRectangle);
+    const ok = (dash: unknown) => schema.safeParse({ x: 0, y: 0, width: 9, height: 9, stroke: { dash } }).success;
+    expect(ok([12, 6])).toBe(true);
+    expect(ok([])).toBe(true);
+    expect(ok([0, 0])).toBe(false);
+    expect(ok([-1, 2])).toBe(false);
+    expect(ok([1, 2, 3, 4, 5, 6, 7])).toBe(false);
   });
 });

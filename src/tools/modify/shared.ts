@@ -81,6 +81,16 @@ export const strokeSchema = z
   .object({
     color: colorSchema.describe('Stroke color'),
     width: z.number().optional().describe('Stroke width'),
+    cap: z.enum(['butt', 'round', 'projecting']).optional().describe('Line cap style'),
+    dash: z
+      .array(z.number().min(0))
+      .max(6)
+      .refine((d) => d.length === 0 || d.some((v) => v > 0), 'dash needs at least one value above 0')
+      .optional()
+      .describe(
+        'Dash pattern in pt: alternating dash and gap lengths, up to 6 values, e.g. [12, 6]. [] makes the line solid. For round dots use cap "round" with a 0 dash, e.g. [0, 8]. Paths only, not text.',
+      ),
+    dash_offset: z.number().optional().describe('Where in the dash pattern the line starts, in pt'),
   })
   .optional();
 
@@ -201,6 +211,13 @@ function applyStroke(item, strokeObj, defaultStroked) {
   if (typeof strokeObj.width === "number") {
     item.strokeWidth = strokeObj.width;
   }
+  if (strokeObj.cap) {
+    // ExtendScript は括弧なしの三項演算子の連鎖を誤評価するため必ず括弧で囲む
+    item.strokeCap = (strokeObj.cap === "round") ? StrokeCap.ROUNDENDCAP :
+      ((strokeObj.cap === "projecting") ? StrokeCap.PROJECTINGENDCAP : StrokeCap.BUTTENDCAP);
+  }
+  if (strokeObj.dash) item.strokeDashes = strokeObj.dash;
+  if (typeof strokeObj.dash_offset === "number") item.strokeDashOffset = strokeObj.dash_offset;
   if (strokeObj.color && strokeObj.color.type === "none") {
     item.stroked = false;
     return;
@@ -328,6 +345,71 @@ function applyJustification(tf, name) {
   if (typeof map[name] === "undefined") throw new Error("Unknown justification: " + name);
   // テキスト全体の範囲に設定すると全段落に適用される
   tf.textRange.paragraphAttributes.justification = map[name];
+}
+`;
+
+/** 段落前後のアキ。範囲は段落パネルと同じ */
+const paragraphSpaceSchema = z.number().min(-1296).max(1296).optional();
+export const spaceBeforeSchema = paragraphSpaceSchema.describe(
+  'Space before each paragraph in pt, applied to all paragraphs. Omit to leave unchanged',
+);
+export const spaceAfterSchema = paragraphSpaceSchema.describe(
+  'Space after each paragraph in pt, applied to all paragraphs. Omit to leave unchanged. May be stored as 0.01 when reset to 0 (Illustrator ignores some resets)',
+);
+
+export const PARAGRAPH_SPACING_JSX = `
+// 段落前後のアキを全段落に設定し、読み返した値を返す。
+// Illustrator は「その段落の属性がすべて既定値になる」代入をエラーなしで無視する（2026 / 30.8.3 で実測）。
+// 例: アキ 5/9 を 0/0 にすると、後から書いた方が残る。見た目に影響しない 0.01pt を段落後に入れると
+// 既定値でない属性が残るので、もう一方の 0 が通る（0.001pt は 0 に丸められて効かない）
+function applyParagraphSpacing(tf, before, after) {
+  var hasBefore = typeof before === "number";
+  var hasAfter = typeof after === "number";
+  var whole = tf.textRange.paragraphAttributes;
+  if (hasBefore) whole.spaceBefore = before;
+  if (hasAfter) whole.spaceAfter = after;
+
+  function differs(pa) {
+    return (hasBefore && Math.abs(pa.spaceBefore - before) > 0.02) || (hasAfter && Math.abs(pa.spaceAfter - after) > 0.02);
+  }
+  // 参照は毎回 tf.textRange から取り直す。戻り値は、反映されているか
+  function fix(idx) {
+    var pa;
+    try {
+      pa = tf.textRange.paragraphs[idx].paragraphAttributes;
+      // ExtendScript は if (!f()) の f の中で起きた例外を、囲む try で捕まえられない（2026 / 30.8.3 で実測）。変数で受ける
+      var off = differs(pa);
+      if (!off) return true;
+    } catch (eRead) {
+      // 空の段落は読めない。書き込みは全体に済んでいるので飛ばす。
+      // 内部エラー（MRAP）は反映されたか分からないので、飛ばさない
+      if (isIllustratorInternalError(eRead)) throw eRead;
+      return true;
+    }
+    pa.spaceAfter = 0.01;
+    if (hasBefore) pa.spaceBefore = before;
+    off = differs(tf.textRange.paragraphs[idx].paragraphAttributes);
+    return !off;
+  }
+  var count = tf.textRange.paragraphs.length;
+  var stuck = 0;
+  for (var i = 0; i < count; i++) {
+    var ok;
+    try { ok = fix(i); } catch (eFix) {
+      if (!isIllustratorInternalError(eFix)) throw eFix;
+      ok = fix(i);
+    }
+    if (!ok) stuck++;
+  }
+  if (stuck > 0) throw new Error(stuck + " paragraph(s) did not take the requested spacing");
+}
+
+// 先頭段落の値を返す（単位は pt、小数 2 桁）
+function readParagraphSpacing(tf) {
+  return readTextWhole(tf, function(tr) {
+    var pa = tr.paragraphs[0].paragraphAttributes;
+    return { before: Math.round(pa.spaceBefore * 100) / 100, after: Math.round(pa.spaceAfter * 100) / 100 };
+  });
 }
 `;
 

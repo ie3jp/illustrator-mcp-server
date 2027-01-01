@@ -56,6 +56,8 @@ async function runTool(
   const sentParams = mockExecuteJsx.mock.calls[0][1];
   const code = `
     var TextType = { POINTTEXT: 1, AREATEXT: 2, PATHTEXT: 3 };
+    var StrokeCap = { BUTTENDCAP: "BUTT", ROUNDENDCAP: "ROUND", PROJECTINGENDCAP: "PROJECTING" };
+    var BlendModes = { NORMAL: "B_NORMAL", MULTIPLY: "B_MULTIPLY", SOFTLIGHT: "B_SOFT" };
     var Justification = { LEFT: "J_LEFT", CENTER: "J_CENTER", RIGHT: "J_RIGHT" };
     var DocumentColorSpace = { CMYK: "DCS_CMYK", RGB: "DCS_RGB" };
     function CMYKColor() { this.typename = "CMYKColor"; }
@@ -149,6 +151,95 @@ const CMYK_RED = { type: 'cmyk', c: 0, m: 100, y: 100, k: 0 };
 
 beforeEach(() => {
   mockExecuteJsx.mockClear();
+});
+
+describe('modify_object の破線・描画モード・段落のアキ', () => {
+  const run = (item: unknown, properties: Record<string, unknown>) =>
+    runTool(registerModifyObject, { uuid: 'x', properties, coordinate_system: 'document' }, { findItem: () => item });
+
+  /** 実機と同じく、属性がすべて既定値になる代入を無視する段落 */
+  function makeSpacedText(before: number, after: number) {
+    const text = makeText(rgb(0, 0, 0));
+    const v = { spaceBefore: before, spaceAfter: after };
+    const pa = text.textRange.paragraphAttributes as Record<string, unknown>;
+    for (const key of ['spaceBefore', 'spaceAfter'] as const) {
+      Object.defineProperty(pa, key, {
+        get: () => v[key],
+        set: (n: number) => {
+          const next = { ...v, [key]: Math.abs(n) < 0.005 ? 0 : n };
+          if (next.spaceBefore !== 0 || next.spaceAfter !== 0) Object.assign(v, next);
+        },
+      });
+    }
+    return { text, v };
+  }
+
+  it('両方を 0 に戻しても、無視された側が残らない', async () => {
+    const { text, v } = makeSpacedText(5, 9);
+    const r = await run(text, { space_before: 0, space_after: 0 });
+    expect(r.success).toBe(true);
+    expect(v).toEqual({ spaceBefore: 0, spaceAfter: 0.01 });
+    expect(r.verified.paragraphSpacing).toEqual({ before: 0, after: 0.01 });
+  });
+
+  it('段落の読み取りが内部エラーなら一度だけ読み直し、だめなら失敗にする', async () => {
+    const once = makeSpacedText(5, 9);
+    const attrs = once.text.textRange.paragraphAttributes;
+    once.text.textRange.paragraphs = [{ paragraphAttributes: attrs }];
+    mrapOnRead((once.text.textRange.paragraphs as object[])[0], 'paragraphAttributes', 1);
+    await run(once.text, { space_before: 0, space_after: 0 });
+    expect(once.v).toEqual({ spaceBefore: 0, spaceAfter: 0.01 });
+
+    const always = makeSpacedText(5, 9);
+    always.text.textRange.paragraphs = [mrapOnRead({ paragraphAttributes: always.text.textRange.paragraphAttributes }, 'paragraphAttributes')];
+    const r = await run(always.text, { space_before: 0, space_after: 0 });
+    expect(r.failed.map((f: Result) => f.property)).toContain('paragraph_spacing');
+  });
+
+  it('片方だけの指定では、もう片方を変えない', async () => {
+    const { text, v } = makeSpacedText(5, 9);
+    expect((await run(text, { space_after: 0 })).success).toBe(true);
+    expect(v).toEqual({ spaceBefore: 5, spaceAfter: 0 });
+    expect((await run(text, { space_before: 0 })).success).toBe(true);
+    expect(v).toEqual({ spaceBefore: 0, spaceAfter: 0.01 });
+  });
+
+  it('テキスト以外への段落のアキは失敗にする', async () => {
+    const r = await run(makePath(rgb(0, 0, 0)), { space_after: 4 });
+    expect(r.success).toBe(false);
+    expect(r.failed[0].property).toBe('paragraph_spacing');
+  });
+
+  it('描画モードを設定し、反映されなければ失敗にする', async () => {
+    const path = makePath(rgb(0, 0, 0), { blendingMode: 'B_NORMAL' });
+    const r = await run(path, { blending_mode: 'multiply' });
+    expect(r.success).toBe(true);
+    expect(r.verified.blendingMode).toBe('multiply');
+    expect((await run(path, { blending_mode: 'normal' })).verified.blendingMode).toBe('normal');
+
+    const fixed = makePath(rgb(0, 0, 0));
+    Object.defineProperty(fixed, 'blendingMode', { get: () => 'B_NORMAL', set() {} });
+    const f = await run(fixed, { blending_mode: 'multiply' });
+    expect(f.success).toBe(false);
+    expect(f.failed[0].property).toBe('blending_mode');
+  });
+
+  it('グループの破線はパスだけに設定し、テキストは警告する', async () => {
+    const path = makePath(null, { stroked: true, strokeColor: rgb(0, 0, 0), strokeDashes: [] });
+    const text = makeText(rgb(0, 0, 0));
+    const r = await run(makeGroup([path, text]), { stroke: { dash: [12, 6], cap: 'round' } });
+    expect(r.success).toBe(true);
+    expect(path).toMatchObject({ strokeDashes: [12, 6], strokeCap: 'ROUND' });
+    expect(r.warnings.join()).toContain('1 text object');
+  });
+
+  it('線のないパスの破線は見えないことを警告し、[] で実線に戻す', async () => {
+    const path = makePath(null, { strokeDashes: [] });
+    expect((await run(path, { stroke: { dash: [4] } })).warnings.join()).toContain('no visible stroke');
+    const back = await run(path, { stroke: { dash: [] } });
+    expect(back.warnings).toBeUndefined();
+    expect((path as Record<string, unknown>).strokeDashes).toEqual([]);
+  });
 });
 
 describe('modify_object の揃え', () => {
