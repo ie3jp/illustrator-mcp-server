@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it, vi } from 'vitest';
-import { rejectWrites } from './helpers/fake-illustrator.js';
+import { fakeTags, rejectTagWrites, tagValue } from './helpers/fake-illustrator.js';
 
 vi.mock('../../src/executor/jsx-runner.js', () => ({
   executeJsx: vi.fn().mockResolvedValue({ success: true }),
@@ -88,6 +88,7 @@ type FakeItem = {
   typename: string;
   name: string;
   note: string;
+  tags: any;
   contents?: string;
   hidden: boolean;
   geometricBounds: Bounds;
@@ -107,6 +108,7 @@ function makeItem(typename: string, name: string, bounds: Bounds, extra: Partial
     typename,
     name,
     note: '',
+    tags: fakeTags(),
     hidden: false,
     geometricBounds: [...bounds] as Bounds,
     visibleBounds: [...bounds] as Bounds,
@@ -133,6 +135,7 @@ function cloneItem(src: FakeItem): FakeItem {
   const children = src.pageItems ? src.pageItems.map(cloneItem) : undefined;
   return makeItem(src.typename, src.name, src.geometricBounds, {
     note: src.note,
+    tags: fakeTags(src.tags),
     contents: src.contents,
     pageItems: children,
   });
@@ -191,7 +194,7 @@ const UUID_B = '22222222-2222-4222-8222-222222222222';
 const UUID_C = '33333333-3333-4333-8333-333333333333';
 
 function uuidsOf(items: FakeItem[]): string[] {
-  return items.map((it) => it.note.substring(0, 36)).filter((u) => /^[0-9a-f-]{36}$/.test(u));
+  return items.map((it) => tagValue(it) ?? it.note.substring(0, 36)).filter((u) => /^[0-9a-f-]{36}$/.test(u));
 }
 
 describe('manage_datasets import_csv', () => {
@@ -265,7 +268,7 @@ describe('manage_datasets import_csv', () => {
     const jsx = await captureJsx(registerManageDatasets, false);
     const { doc, nameFrame } = setup();
     const dup = nameFrame.duplicate;
-    nameFrame.duplicate = () => rejectWrites(dup(), 'note');
+    nameFrame.duplicate = () => rejectTagWrites(dup());
     const result = runJsx(jsx, doc, { action: 'import_csv', file_path: '/data.csv' }, {
       '/data.csv': 'name,title\nAlice,T1\n',
     });
@@ -318,8 +321,8 @@ describe('resize_for_variation', () => {
     const uuids = uuidsOf(items);
     expect(uuids).toHaveLength(5); // grp×2, child×2, onAb1×1
     expect(new Set(uuids).size).toBe(uuids.length);
-    const dupChild = items.filter((i) => i.name === 'child').find((i) => !i.note.startsWith(UUID_A));
-    expect(dupChild?.note.endsWith('::ai-mcp:rot=0')).toBe(true);
+    const dupChild = items.filter((i) => i.name === 'child').find((i) => tagValue(i));
+    expect(dupChild?.note).toContain('::ai-mcp:rot=0');
   });
 
   it('複製の UUID を振り直せなかったら警告する', async () => {
@@ -328,7 +331,7 @@ describe('resize_for_variation', () => {
     const dup = group.duplicate;
     group.duplicate = () => {
       const copy = dup();
-      rejectWrites(copy.pageItems![0], 'note');
+      rejectTagWrites(copy.pageItems![0]);
       return copy;
     };
     const result = runJsx(jsx, doc, { source_artboard_index: 0, target_sizes: [{ width: 200, height: 200 }] });

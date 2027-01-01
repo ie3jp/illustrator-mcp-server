@@ -87,7 +87,7 @@ function writeResultFile(filePath, result) {
     }
     if (_uuidWriteFailures.length > 0) {
       var shown = _uuidWriteFailures.slice(0, 5).join(", ") + (_uuidWriteFailures.length > 5 ? ", ..." : "");
-      extraWarnings.push(_uuidWriteFailures.length + " object(s) could not store its UUID in the note (e.g. locked): " +
+      extraWarnings.push(_uuidWriteFailures.length + " object(s) could not store its UUID: " +
         shown + ". The returned UUIDs for these will not resolve in later calls.");
     }
     if (extraWarnings.length > 0) {
@@ -130,22 +130,75 @@ function generateUUID() {
   return parts.join("-");
 }
 
-// --- note フォーマット ---
-// 永続 ID は PageItem.note に持つ（native PageItem.uuid は保存をまたぐと変わる）。
-//   "<UUID>" / "<UUID>::ai-mcp:key=value" / "<UUID> <ユーザーのメモ>::ai-mcp:key=value"
-// UUID は常に先頭36文字、既存メモは温存する。キーの "ai-mcp:" 名前空間はユーザーのメモとの衝突避け。
-// 旧フォーマット "<UUID>::key=value" も読み、書き込み時に名前空間付きへ移行する
+// --- ID とメタデータの保存先 ---
+// 永続 ID は PageItem.tags に持つ。note は LaTeX2AI など他のプラグインが自分のデータを置く場所なので書かない（#84）。
+// native PageItem.uuid は使えない: 連番で別文書と衝突し、開き直すと別のアイテムを指しうる（実機確認）。
+// タグ名にハイフンは使えない（MNGT エラーになる。実機確認）
+//
+// 1.14.0 以前は note の先頭に書いていた。その ID とメタデータは今も読む（タグがあればタグを優先）:
+//   "<UUID>" / "<UUID>::ai-mcp:key=value" / "<UUID> <ユーザーのメモ>::ai-mcp:key=value" / 旧 "<UUID>::key=value"
 
+var UUID_TAG_NAME = "aiMcpId";
+var META_TAG_NAMES = { rot: "aiMcpRot" };
 var NOTE_UUID_SEPARATOR = " ";
 var NOTE_META_NAMESPACE = "ai-mcp:";
+
+// リンク配置やラスターには最初から別のタグがあるため名前で探す。
+// getByName() はタグが無いと例外になり、1000 個で約 0.5 秒かかる（実機計測）ので使わない
+function _findItemTag(item, name) {
+  try {
+    var tags = item.tags;
+    for (var i = 0; i < tags.length; i++) {
+      if (tags[i].name === name) return tags[i];
+    }
+  } catch(e) {}
+  return null;
+}
+
+function _readItemTag(item, name) {
+  var tag = _findItemTag(item, name);
+  if (!tag) return "";
+  try { return String(tag.value || ""); } catch(e) { return ""; }
+}
+
+// タグへ書き込み、読み返して確かめる（代入が例外になる、または無視されることがある）
+function _writeItemTag(item, name, value) {
+  var tag = _findItemTag(item, name);
+  var added = false;
+  try {
+    if (!tag) {
+      tag = item.tags.add();
+      added = true;
+      tag.name = name;
+    }
+    tag.value = value;
+  } catch(e) {
+    // 途中で失敗すると名前のないタグが残る（実機確認）
+    if (added) { try { tag.remove(); } catch(e2) {} }
+    return false;
+  }
+  return _readItemTag(item, name) === value;
+}
+
+function _isUUID(str) {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(str);
+}
+
+function _readNote(item) {
+  try { return item.note || ""; } catch(e) { return ""; /* note がないオブジェクトもある */ }
+}
 
 function extractUUIDFromNote(note) {
   if (!note || note.length < 36) return "";
   var head = note.substring(0, 36);
-  if (head.match(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)) {
-    return head;
-  }
-  return "";
+  return _isUUID(head) ? head : "";
+}
+
+// アイテムの ID を返す。なければ ""（付与はしない）
+function getItemUUID(item) {
+  var uuid = _readItemTag(item, UUID_TAG_NAME);
+  if (_isUUID(uuid)) return uuid;
+  return extractUUIDFromNote(_readNote(item));
 }
 
 // メタデータタグの位置を返す（名前空間付き優先、なければ旧フォーマット）。見つからなければ null
@@ -171,28 +224,32 @@ function getNoteMeta(note, key) {
   return end < 0 ? note.substring(start) : note.substring(start, end);
 }
 
-function setNoteMeta(item, key, value) {
-  var note = "";
-  try { note = item.note || ""; } catch(e) { return; }
-  var nsTag = "::" + NOTE_META_NAMESPACE + key + "=";
-  var found = _findNoteMetaTag(note, key);
-  if (found) {
-    // 既存のキーを置換（旧フォーマットのキーはこの場で名前空間付きに移行）
-    var start = found.index + found.tag.length;
-    var end = note.indexOf("::", start);
-    note = note.substring(0, found.index) + nsTag + value + (end >= 0 ? note.substring(end) : "");
-  } else {
-    note = note + nsTag + value;
-  }
-  try { item.note = note; } catch(e) {}
+function getItemMeta(item, key) {
+  return _readItemTag(item, META_TAG_NAMES[key]) || getNoteMeta(_readNote(item), key);
 }
 
-// note へ書き込み、読み返して UUID が保存されたか確かめる（ロック等で例外、または代入が無視されうる）
-function _writeNoteUUID(pageItem, newNote, uuid) {
-  try { pageItem.note = newNote; } catch(e) { return false; }
-  var stored = "";
-  try { stored = pageItem.note || ""; } catch(e2) { return false; }
-  return extractUUIDFromNote(stored) === uuid;
+// 保存できなければ false
+function setItemMeta(item, key, value) {
+  return _writeItemTag(item, META_TAG_NAMES[key], value);
+}
+
+// 1.14.0 以前が XML の note（LaTeX2AI など）の前に付けた ID を外し、プラグインが読める元の note に戻す。
+// ID とメタデータは先にタグへ移し、移せなければ note に触らない。
+// ユーザーのメモは ID が付いていても壊れないので、そのままにする
+function _restorePluginNote(item) {
+  var note = _readNote(item);
+  var uuid = extractUUIDFromNote(note);
+  if (!uuid || note.substring(36, 37) !== NOTE_UUID_SEPARATOR) return;
+  var original = note.substring(37);
+  if (!/^\s*<[!?a-zA-Z]/.test(original)) return;
+
+  if (!_isUUID(_readItemTag(item, UUID_TAG_NAME)) && !_writeItemTag(item, UUID_TAG_NAME, uuid)) return;
+  var rot = /::ai-mcp:rot=(-?[0-9.]+)$/.exec(original);
+  if (rot) {
+    if (!_readItemTag(item, META_TAG_NAMES.rot) && !setItemMeta(item, "rot", rot[1])) return;
+    original = original.substring(0, rot.index);
+  }
+  try { item.note = original; } catch(e) {}
 }
 
 // 保存できなかった UUID は後で解決できないため、writeResultFile() が警告として結果に付ける
@@ -205,33 +262,25 @@ function _describeItemForWarning(item) {
   return label;
 }
 
+// UUID がなければ付与する
 function ensureUUID(pageItem) {
-  // UUID がなければ付与する。既存のメモは消さず UUID の後ろに残す
-  var note = "";
-  try { note = pageItem.note || ""; } catch(e) { /* note がないオブジェクトもある */ }
-
-  var uuid = extractUUIDFromNote(note);
+  _restorePluginNote(pageItem);
+  var uuid = getItemUUID(pageItem);
   if (uuid) return uuid;
 
   uuid = generateUUID();
-  if (!_writeNoteUUID(pageItem, note.length > 0 ? (uuid + NOTE_UUID_SEPARATOR + note) : uuid, uuid)) {
+  if (!_writeItemTag(pageItem, UUID_TAG_NAME, uuid)) {
     _uuidWriteFailures.push(_describeItemForWarning(pageItem));
   }
   return uuid;
 }
 
-// UUID だけ差し替え、メモとメタデータは温存する。新しい UUID を返す（保存できなければ null）
+// UUID を差し替えて新しい UUID を返す（保存できなければ null）。
+// note に古い ID が残っていてもタグが優先される
 function reassignUUID(pageItem) {
-  var note = "";
-  try { note = pageItem.note || ""; } catch(e) {}
+  _restorePluginNote(pageItem);
   var uuid = generateUUID();
-  var newNote;
-  if (extractUUIDFromNote(note)) {
-    newNote = uuid + note.substring(36);
-  } else {
-    newNote = note.length > 0 ? (uuid + NOTE_UUID_SEPARATOR + note) : uuid;
-  }
-  return _writeNoteUUID(pageItem, newNote, uuid) ? uuid : null;
+  return _writeItemTag(pageItem, UUID_TAG_NAME, uuid) ? uuid : null;
 }
 
 // アイテム自身と、グループ・複合パス内の子孫（サブグループも含む）を配列で返す
@@ -245,16 +294,14 @@ function collectItemWithDescendants(item) {
   return list;
 }
 
-// duplicate() は note ごと UUID を継承するため、複製と子孫の UUID を振り直す。
+// duplicate() は UUID のタグ（旧形式は note）を継承するため、複製と子孫の UUID を振り直す。
 // UUID のないアイテムには付けない。振り直せず原本と同じ UUID のまま残ったものを
 // [{ uuid, type, name }] で返す（放置すると UUID 指定の操作が原本を選びうる）
 function reassignUUIDDeep(item) {
   var failures = [];
   var list = collectItemWithDescendants(item);
   for (var i = 0; i < list.length; i++) {
-    var n = "";
-    try { n = list[i].note || ""; } catch(e) { continue; }
-    var oldUuid = extractUUIDFromNote(n);
+    var oldUuid = getItemUUID(list[i]);
     if (oldUuid && !reassignUUID(list[i])) {
       var f = { uuid: oldUuid, type: "", name: "" };
       try { f.type = getItemType(list[i]); } catch(e2) {}
@@ -272,7 +319,7 @@ function uuidReassignWarning(failures, label) {
   for (var i = 0; i < failures.length; i++) {
     parts.push(failures[i].type + (failures[i].name ? " '" + failures[i].name + "'" : "") + " " + failures[i].uuid);
   }
-  return label + ": " + failures.length + " object(s) kept the source's UUID because their note could not be rewritten (" +
+  return label + ": " + failures.length + " object(s) kept the source's UUID because it could not be rewritten (" +
     parts.join(", ") + "). Operations by these UUIDs may pick the original instead of the copy.";
 }
 
@@ -575,7 +622,7 @@ function getZIndex(item) {
 // 同一 JSX 実行内で UUID→item マップを遅延構築し、2回目以降は O(1) で引く
 var _uuidIndex = null;
 
-// uuid → 出現数（2 以上のみ）。duplicate() やコピー&ペーストは note を継承するため重複しうる。
+// uuid → 出現数（2 以上のみ）。duplicate() やコピー&ペーストは ID を継承するため重複しうる。
 // インデックス自体は先勝ち（上のレイヤー・前面側）
 var _uuidDuplicates = null;
 
@@ -597,14 +644,12 @@ function _buildUUIDIndex() {
 
 function _indexItem(item) {
   try {
-    if (item.note && item.note.length > 0) {
-      var uid = extractUUIDFromNote(item.note);
-      if (uid) {
-        if (!_uuidIndex[uid]) {
-          _uuidIndex[uid] = item;
-        } else {
-          _uuidDuplicates[uid] = (_uuidDuplicates[uid] || 1) + 1;
-        }
+    var uid = getItemUUID(item);
+    if (uid) {
+      if (!_uuidIndex[uid]) {
+        _uuidIndex[uid] = item;
+      } else {
+        _uuidDuplicates[uid] = (_uuidDuplicates[uid] || 1) + 1;
       }
     }
   } catch(e) {}
@@ -638,9 +683,10 @@ function _indexContainer(container) {
 function findItemByUUID(uuid) {
   if (!_uuidIndex) _buildUUIDIndex();
   var item = _uuidIndex[uuid] || null;
+  if (item) _restorePluginNote(item);
   if (item && _uuidDuplicates && _uuidDuplicates[uuid]) {
     var msg = "UUID " + uuid + " is shared by " + _uuidDuplicates[uuid] +
-      " objects (duplicate/copy-paste copies the note that stores the UUID). " +
+      " objects (duplicate/copy-paste also copies the stored UUID). " +
       "The first match in layer order (top layer, frontmost first) was used; it may not be the object you meant.";
     var seen = false;
     for (var i = 0; i < _uuidAmbiguityWarnings.length; i++) {
@@ -662,6 +708,27 @@ function getUUIDDuplicates() {
     }
   }
   return list;
+}
+
+// --- リンク配置の埋め込み ---
+
+// embed() すると placed は無効になるため、仮の名前を付けて変換後のアイテムを探す。
+// 画像は RasterItem、ベクターの PDF は GroupItem になる（実機確認）。見つからなければ null
+function embedPlacedItem(doc, placed, finalName) {
+  var marker = "__embed_" + (new Date()).getTime();
+  placed.name = marker;
+  placed.embed();
+  var collections = [doc.rasterItems, doc.groupItems, doc.pageItems];
+  for (var ci = 0; ci < collections.length; ci++) {
+    for (var i = 0; i < collections[ci].length; i++) {
+      if (collections[ci][i].name === marker) {
+        var found = collections[ci][i];
+        found.name = finalName || "";
+        return found;
+      }
+    }
+  }
+  return null;
 }
 
 // --- レイヤー解決 ---
@@ -818,7 +885,7 @@ function noteTextReadFailure(log, item, what, e) {
   if (log.items.length >= TEXT_READ_LOG_MAX_ITEMS) return;
   var entry = { what: what, message: (e && e.message) ? String(e.message) : String(e) };
   try {
-    var u = extractUUIDFromNote(item.note);
+    var u = getItemUUID(item);
     if (u) entry.uuid = u;
   } catch (eU) {}
   try { if (item.name) entry.name = item.name; } catch (eN) {}

@@ -96,6 +96,33 @@ function findExistingOutputs(outputPath, format, target, artboards) {
   return found;
 }
 
+// Illustrator の PNG / JPG 書き出しは、ファイル名の空白を "-" に置き換えて保存する（2026 / 30.8.3 で実測。
+// SVG とフォルダ名は対象外）。そのまま渡すと、成功しても出力が見つからず、しかも置き換え後の名前の
+// 既存ファイルを確認なしに上書きする。空白のない一時名で書き出してから、指定の名前に変える
+function rasterTempPath(path, format) {
+  if (format === "svg") return null;
+  var cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\\\'));
+  if (path.substring(cut + 1).indexOf(' ') < 0) return null;
+  var base = path.substring(0, cut + 1) + 'illustrator-mcp-export-' + (new Date()).getTime();
+  var n = 0;
+  while (new File(base + '-' + n + '.' + format).exists) n++;
+  return base + '-' + n + '.' + format;
+}
+
+// 書き出した一時ファイルを指定の名前に変える。上書きの可否は書き出し前に確認済み
+function moveIntoPlace(tempPath, path) {
+  var temp = new File(tempPath);
+  var dest = new File(path);
+  if (dest.exists && !dest.remove()) {
+    temp.remove();
+    throw new Error("Could not replace the existing file: " + path);
+  }
+  var cut = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\\\'));
+  if (!temp.rename(path.substring(cut + 1))) {
+    throw new Error("Exported to " + tempPath + " but could not rename it to " + path);
+  }
+}
+
 // artboard:all の結果。1 枚でも失敗したら success は false（partial で区別）
 function buildBatchResult(files, failedList, total, format) {
   if (files.length === 0) {
@@ -205,7 +232,7 @@ if (preflight) {
         };
       }
     } else {
-      // UUID target（UUID は item.note に格納）
+      // UUID target
       targetType = "items";
       var targetItem = findItemByUUID(target);
       if (!targetItem) {
@@ -376,6 +403,16 @@ if (preflight) {
         return null;
       };
 
+      // 書き出して実際の出力パスを返す（見つからなければ null）
+      var exportAndVerify = function (srcDoc, abIdx, path, verifyAbIdx, sinceMs) {
+        var tempPath = rasterTempPath(path, format);
+        exportOne(srcDoc, abIdx, new File(tempPath || path));
+        var written = verifyOne(tempPath || path, verifyAbIdx, sinceMs);
+        if (!written || !tempPath) return written;
+        moveIntoPlace(tempPath, path);
+        return path;
+      };
+
       prevActiveAb = doc.artboards.getActiveArtboardIndex();
       // ファイルシステムのタイムスタンプ解像度を考慮して2秒のマージンを取る
       var startMs = (new Date()).getTime() - 2000;
@@ -386,13 +423,13 @@ if (preflight) {
         for (var ai = 0; ai < doc.artboards.length; ai++) {
           var abPath = batchOutputPath(outputPath, ai, doc.artboards[ai].name, format);
           var exportError = null;
+          var actual = null;
           try {
-            exportOne(doc, ai, new File(abPath));
+            actual = exportAndVerify(doc, ai, abPath, ai, startMs);
           } catch (eAb) {
             // 1枚の失敗で残りのアートボードを道連れにしない
             exportError = eAb.message || String(eAb);
           }
-          var actual = exportError ? null : verifyOne(abPath, ai, startMs);
           if (actual) {
             files.push(actual);
           } else {
@@ -406,6 +443,8 @@ if (preflight) {
         }
         writeResultFile(RESULT_PATH, allResult);
       } else {
+        // SVG + artboard の場合のみ、リネーム後のファイルを探す
+        var actualPath = null;
         if (targetType === "items") {
           // 対象だけを一時ドキュメントに複製して書き出す
           var ub = null;
@@ -460,13 +499,11 @@ if (preflight) {
           // PNG/JPG はフィットさせたアートボードでクリップする。
           // SVG はアートボード書き出しにするとファイル名にアートボード名が付くため、
           // クリップなし（= 一時ドキュメント内の全アートワーク = 対象のみ）で書き出す
-          exportOne(tempDoc, format === "svg" ? -1 : 0, outFile);
+          actualPath = exportAndVerify(tempDoc, format === "svg" ? -1 : 0, outputPath, -1, startMs);
         } else {
-          exportOne(doc, artboardIndex, outFile);
+          actualPath = exportAndVerify(doc, artboardIndex, outputPath, format === "svg" ? artboardIndex : -1, startMs);
         }
 
-        // SVG + artboard の場合のみ verifyOne でリネーム後のファイルを探す
-        var actualPath = verifyOne(outputPath, (format === "svg" && targetType === "artboard") ? artboardIndex : -1, startMs);
         if (!actualPath) {
           writeResultFile(RESULT_PATH, { error: true, message: "Export completed but output file was not created. The path may not be writable: " + outputPath });
         } else {
