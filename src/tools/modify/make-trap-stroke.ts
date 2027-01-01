@@ -34,7 +34,7 @@ if (preflight) {
     function noteSkipped(item, reason) {
       if (skipped.length >= 20) return;
       var info = { uuid: null, name: "", reason: reason };
-      try { info.uuid = extractUUIDFromNote(item.note) || null; } catch (e1) {}
+      try { info.uuid = getItemUUID(item) || null; } catch (e1) {}
       try { info.name = item.name || ""; } catch (e2) {}
       skipped.push(info);
     }
@@ -64,13 +64,13 @@ if (preflight) {
         var okOverprint = false;
         try { okOverprint = p.strokeOverprint === true; } catch (eR) {}
         if (!okOverprint) {
-          failed.push({ uuid: (function () { try { return extractUUIDFromNote(p.note) || null; } catch (e3) { return null; } })(), message: "strokeOverprint was not applied when read back" });
+          failed.push({ uuid: (function () { try { return getItemUUID(p) || null; } catch (e3) { return null; } })(), message: "strokeOverprint was not applied when read back" });
           return;
         }
         var uuid = ensureUUID(p);
         trapped.push({ uuid: uuid, name: (function () { try { return p.name || ""; } catch (e4) { return ""; } })() });
       } catch (eT) {
-        failed.push({ uuid: (function () { try { return extractUUIDFromNote(p.note) || null; } catch (e5) { return null; } })(), message: eT.message });
+        failed.push({ uuid: (function () { try { return getItemUUID(p) || null; } catch (e5) { return null; } })(), message: eT.message });
       }
     }
 

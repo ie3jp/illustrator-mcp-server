@@ -11,9 +11,7 @@ import { DESTRUCTIVE_ANNOTATIONS } from './shared.js';
  *
  * JSX API:
  *   PlacedItem.relink(linkFile: File) → void
- *   PlacedItem.embed() → void  (PlacedItem → RasterItem に変換)
- *
- * embed() 後は PlacedItem が無効化されるため、name タグで RasterItem を追跡する。
+ *   PlacedItem.embed() → void  (画像は RasterItem、ベクターの PDF は GroupItem に変換)
  */
 const jsxCode = `
 var preflight = preflightChecks();
@@ -50,37 +48,29 @@ if (preflight) {
           }
         }
       } else if (params.action === "embed") {
-        var tag = "__embed_" + (new Date()).getTime();
-        item.name = tag;
-        item.embed();
-        var resultUuid = null;
-        for (var ri = 0; ri < doc.rasterItems.length; ri++) {
-          if (doc.rasterItems[ri].name === tag) {
-            doc.rasterItems[ri].name = "";
-            resultUuid = ensureUUID(doc.rasterItems[ri]);
-            break;
-          }
-        }
-        if (resultUuid) {
-          var embeddedItem = null;
-          for (var ei = 0; ei < doc.rasterItems.length; ei++) {
-            if (ensureUUID(doc.rasterItems[ei]) === resultUuid) {
-              embeddedItem = doc.rasterItems[ei];
-              break;
-            }
-          }
-          writeResultFile(RESULT_PATH, {
+        var originalName = item.name || "";
+        // note のうち、1.14.0 以前が付けた ID を除いたもの
+        var originalNote = _readNote(item);
+        if (extractUUIDFromNote(originalNote)) originalNote = (originalNote.charAt(36) === NOTE_UUID_SEPARATOR) ? originalNote.substring(37) : "";
+        var embeddedItem = embedPlacedItem(doc, item, originalName);
+        if (embeddedItem) {
+          var embedResult = {
             success: true,
             action: "embed",
             previousUuid: params.uuid,
-            newUuid: resultUuid,
-            verified: embeddedItem ? verifyItemDefault(embeddedItem) : null,
+            newUuid: ensureUUID(embeddedItem),
+            type: getItemType(embeddedItem),
+            verified: verifyItemDefault(embeddedItem),
             coordinateSystem: "artboard-web"
-          });
+          };
+          if (originalNote && !_readNote(embeddedItem)) {
+            embedResult.warnings = ["Illustrator dropped the object's note when embedding. If a plugin kept its data there (e.g. LaTeX2AI), the object can no longer be edited with that plugin. Use undo to get the linked item back."];
+          }
+          writeResultFile(RESULT_PATH, embedResult);
         } else {
           writeResultFile(RESULT_PATH, {
             error: true,
-            message: "embed() succeeded but resulting RasterItem could not be found"
+            message: "The image was embedded, but the resulting object could not be found"
           });
         }
       } else {
@@ -99,7 +89,7 @@ export function register(server: McpServer): void {
     {
       title: 'Manage Linked Images',
       description:
-        'Relink or embed a placed (linked) image. embed converts PlacedItem to RasterItem — the original UUID becomes invalid and a new UUID for the RasterItem is returned.',
+        'Relink or embed a placed (linked) image. embed converts an image to a raster item, and a vector PDF to a group of editable paths and text (fonts missing on this machine may be substituted, and the object note is lost). Use newUuid from the result afterwards.',
       inputSchema: {
         uuid: z.string().describe('UUID of the placed (linked) image'),
         action: z.enum(['relink', 'embed']).describe('Action to perform'),

@@ -554,7 +554,7 @@ Eine abstrakte, geometrische Landschaftsgrafik — vollständig von Claude erste
 | Einbetten von Schriften | Einbettungsmodus (vollständig/Subset) kann nicht direkt gesteuert werden — nutze PDF-Vorgaben |
 | Größenvarianten | Nur proportionale Skalierung — Text muss ggf. anschließend manuell nachjustiert werden |
 | Glyphen-Fallback bei SVG-Text | Illustrator greift innerhalb einer `font-family`-Liste nicht Glyphe für Glyphe auf die nächste Schrift zurück. Ist die erste Schrift installiert, enthält eine Glyphe aber nicht, verwirft `import_svg_as_editable` dieses Zeichen stillschweigend und meldet trotzdem Erfolg. Verwende pro Textelement nur eine `font-family` und wähle eine Schrift, die die benötigten Glyphen enthält. Eine *nicht installierte* Schrift wird dagegen ersetzt und ist nicht betroffen; diesen anderen Fall deckt `preflight_check` ab |
-| Objektnotizen | Die Werkzeuge identifizieren Objekte über eine UUID in der Notiz des Objekts (Attribute-Bedienfeld). Eine selbst geschriebene Notiz bleibt erhalten — die UUID wird davor eingefügt |
+| Objekt-IDs | Die Werkzeuge identifizieren Objekte über eine UUID in einem unsichtbaren Tag am Objekt; daher können auch reine Lesewerkzeuge das Dokument als geändert markieren. Objektnotizen (Attribute-Bedienfeld) bleiben unberührt; bis v1.14.0 stand die UUID in der Notiz, und diese IDs funktionieren weiterhin |
 
 ---
 
