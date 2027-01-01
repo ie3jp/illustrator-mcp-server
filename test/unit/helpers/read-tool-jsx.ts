@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fakeTags } from './fake-illustrator.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const COMMON_JSX = readFileSync(join(ROOT, 'src/jsx/helpers/common.jsx'), 'utf-8');
@@ -74,6 +75,7 @@ export function fakeItem(typename: string, bounds: number[], extra: Record<strin
   return {
     typename,
     note: '',
+    tags: fakeTags(),
     name: '',
     geometricBounds: bounds,
     visibleBounds: bounds,

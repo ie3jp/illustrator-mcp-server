@@ -224,6 +224,16 @@ describe('modify_object のコンポーザー（issue #72）', () => {
   });
 });
 
+describe('modify_object の contents の改行', () => {
+  it.each([
+    ['a\\nb', 'a\rb'], ['a\nb', 'a\rb'], ['a\r\nb', 'a\rb'], ['a\\n\nb', 'a\r\rb'], ['plain', 'plain'],
+  ])('%j → %j', async (contents, expected) => {
+    const text = makeText(rgb(0, 0, 0));
+    await runTool(registerModifyObject, { uuid: 't', properties: { contents }, coordinate_system: 'document' }, { findItem: () => text });
+    expect(text.contents).toBe(expected);
+  });
+});
+
 describe('modify_object fill/stroke on containers', () => {
   it('paints every descendant path/text of a group instead of the group itself', async () => {
     const p1 = makePath(rgb(10, 20, 30));
