@@ -2,7 +2,7 @@
   "name": "illustrator-mcp-server",
   "version": "1.15.0",
   "mcpName": "io.github.ie3jp/illustrator-mcp-server",
-  "description": "MCP server for Adobe Illustrator with 66 tools — read, create, and export design data. Everything the official Illustrator MCP (beta) can do and more, on stable Illustrator.",
+  "description": "MCP server for Adobe Illustrator with 66 tools \u2014 read, create, and export design data. Everything the official Illustrator MCP (beta) can do and more, on stable Illustrator.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {
@@ -51,6 +51,7 @@
     "@types/node": "^26.2.0",
     "tsx": "^4.22.3",
     "typescript": "^7.0.2",
-    "vitest": "^5.0.2"
+    "vitest": "^5.0.2",
+    "vitest-mcp-conformance": "^0.1.1"
   }
 }
